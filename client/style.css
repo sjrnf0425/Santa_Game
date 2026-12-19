@@ -401,3 +401,186 @@ strong {
     animation: none !important;
   }
 }
+.holiday {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32em;
+  line-height: 1.18;
+  padding: 0.12em 0;
+}
+.holiday img {
+  width: 1em;
+  flex: none;
+  filter: drop-shadow(0 3px 1px #1a50311a);
+}
+.holiday img:last-child {
+  transform: scaleX(-1);
+}
+.welcome-tree {
+  width: min(17vh, 120px);
+}
+.hero,
+article {
+  background-image:
+    radial-gradient(ellipse at 0 0, #ffdf8838, transparent 36%),
+    radial-gradient(ellipse at 100% 0, #ffdf8838, transparent 36%);
+}
+.tv .holiday {
+  font-size: 1.85em;
+}
+.phone .holiday img {
+  width: 32px;
+}
+.phone .holiday span {
+  text-wrap: balance;
+}
+.boxes .secret {
+  display: block;
+  font-size: 0.79em;
+  color: #ffde86;
+}
+.mc .boxes button {
+  min-height: 82px;
+}
+.cards button {
+  position: relative;
+  perspective: 650px;
+  background: transparent !important;
+  box-shadow: none;
+}
+.turn-card,
+.card-back,
+.card-front {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+}
+.turn-card {
+  transform-style: preserve-3d;
+  transition: transform 0.22s ease-in;
+}
+.turn-card.revealed {
+  transform: rotateY(180deg);
+  transition: transform 0.52s cubic-bezier(0.23, 0.7, 0.36, 1);
+}
+.card-front,
+.card-back {
+  backface-visibility: hidden;
+  overflow: hidden;
+}
+.card-back {
+  background: linear-gradient(135deg, #15705a, #094438);
+  box-shadow:
+    inset 0 0 0 3px #115140,
+    inset 0 0 0 4px #edcb7e99;
+  font-weight: 800;
+}
+.card-back::before,
+.card-back::after {
+  content: "✦";
+  color: #f7ce77;
+  font-size: 0.48em;
+  position: absolute;
+  top: 8%;
+  left: 10%;
+}
+.card-back::after {
+  top: auto;
+  left: auto;
+  bottom: 8%;
+  right: 10%;
+}
+.cards button:enabled:hover .card-back {
+  background: #208464;
+}
+.card-front {
+  transform: rotateY(180deg);
+  background: #f7daa0;
+}
+.card-front img {
+  position: absolute;
+  inset: 0;
+}
+.party {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+.party span {
+  position: absolute;
+  top: 84%;
+  width: 10px;
+  height: 17px;
+  opacity: 0;
+  animation: burst 2.8s var(--delay) both;
+}
+.party span:nth-child(3n) {
+  border-radius: 100%;
+  height: 10px;
+}
+@keyframes burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+    animation-timing-function: cubic-bezier(0.22, 0.65, 0.4, 1);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(calc(var(--x) * 0.72), var(--y)) rotate(var(--spin));
+    animation-timing-function: ease-in;
+  }
+  75% {
+    opacity: 0.88;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), 26vh) rotate(calc(var(--spin) * 2));
+  }
+}
+.winner i,
+.finale header i {
+  transform-origin: 50% 90%;
+  animation: dance 0.92s ease-in-out infinite;
+}
+.winner:nth-child(even) i {
+  animation-delay: -0.46s;
+}
+@keyframes dance {
+  0%,
+  50%,
+  100% {
+    transform: scale(1.05, 0.95);
+  }
+  23% {
+    transform: translate(-6%, -11%) rotate(-13deg) scale(0.98, 1.05);
+  }
+  73% {
+    transform: translate(6%, -11%) rotate(13deg) scale(0.98, 1.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-card,
+  .turn-card.revealed {
+    transition: none;
+  }
+  .party {
+    display: none;
+  }
+}
+
+.phone .memory .status {
+  font-size: 20px;
+  gap: 6px;
+  margin: 6px 0;
+}
+.phone .memory .holiday {
+  margin: 0.22em 0;
+}
+.phone .memory .cards {
+  width: min(100%, max(258px, calc(100dvh - 310px)));
+}

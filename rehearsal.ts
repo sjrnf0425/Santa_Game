@@ -193,9 +193,28 @@ try {
   await click(mom, "정답!");
   await host("본게임 시작");
   await host("선공 추첨");
+  await fit(tv);
+  await fit(dad);
+  const misses = process.argv.includes("--miss");
+  const capture = async (page, name) => {
+    if (process.env.SANTA_PREVIEW)
+      await page.screenshot({
+        path: join(process.env.SANTA_PREVIEW, name + ".png"),
+      });
+  };
+  await capture(tv, "tv-box");
+  await capture(mc, "mc-box");
+  assert.equal(await mc.locator(".boxes .secret").count(), 9);
+  assert.equal(await tv.locator(".boxes .secret").count(), 0);
+  assert.equal(await dad.locator(".boxes button").count(), 9);
+  assert(!("prizes" in peers[0].state));
+  await see(mc, "30,000원");
   for (let i = 0; i < 6; i++) {
     let a = i % 2 ? dad : mom;
-    await a.locator(".boxes button").nth(i).click();
+    await a
+      .locator(".boxes button")
+      .nth(i + 3)
+      .click();
     await click(a, "상자 열기");
   }
   await next();
@@ -210,6 +229,18 @@ try {
       await tick(5);
       await host("오답");
       await host("확정");
+      await click(dad, "정답!");
+      await host("오답");
+      await host("확정");
+      await see(tv, "버저를 누르세요");
+      assert(!("answer" in peers[1].state));
+      assert(await mom.getByRole("button", { name: "정답!" }).isEnabled());
+    }
+    if (i === 2 && misses) {
+      mc.once("dialog", (d) => d.accept());
+      await host("두 분 포기 · 다음으로");
+      await see(mc, "4 / 10");
+      continue;
     }
     if (i === 1) {
       await wait(80);
@@ -259,8 +290,14 @@ try {
   await tv.setViewportSize({ width: 1920, height: 1080 });
   await fit(tv);
   await tick(10);
+  await wait(300);
   for (let i = 0; i < 8; i++) {
     let [a, b] = i % 2 ? [mom, dad] : [dad, mom];
+    if (i === 5) {
+      await see(tv, "마지막 힌트");
+      await tick(3);
+      await wait(300);
+    }
     await a.locator(".cards button").nth(i).click();
     await wait(100);
     if (i === 0) {
@@ -304,9 +341,30 @@ try {
     }
     await b
       .locator(".cards button")
-      .nth(i + 8)
+      .nth(misses && i === 1 ? 10 : i + 8)
       .click();
     await wait(100);
+    if (misses && i === 1) {
+      await see(tv, "아쉬워요");
+      let card = tv.locator(".turn-card").nth(1);
+      const speed = () =>
+        card.evaluate((el) => getComputedStyle(el).transitionDuration);
+      assert.equal(await speed(), "0.52s");
+      await tick(3);
+      assert.equal(await speed(), "0.22s");
+      await wait(300);
+      assert.equal(await card.locator("img").count(), 0);
+    }
+    if (i === 3) {
+      await wait(550);
+      await capture(tv, "tv-cards");
+      await capture(dad, "phone");
+      assert(
+        await dad
+          .locator(".cards")
+          .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+      );
+    }
   }
   await next();
   console.log("memory OK");
@@ -342,7 +400,18 @@ try {
     await click(a, "확정");
     await next();
   }
-  await see(tv, "500,000원");
+  await see(tv, misses ? "505,000원" : "525,000원");
+  await wait(630);
+  await capture(tv, "tv-finale");
+  assert.equal(
+    await tv
+      .locator(".winner i")
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationName),
+    "dance",
+  );
+  assert.equal(await tv.locator(".party span").count(), 84);
+  assert.equal(await dad.locator(".winner i").count(), 1);
   await fit(tv);
   mc.once("dialog", (d) => d.accept());
   await host("종료 및 사진 삭제");
@@ -351,7 +420,7 @@ try {
     (await mc.request.get(new URL(media, app.url).href)).status(),
     403,
   );
-  console.log("500000 OK");
+  console.log(misses ? "505000 OK" : "525000 OK");
 } catch (e) {
   for (let a of [mc, tv, dad, mom])
     if (a)

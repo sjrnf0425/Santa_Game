@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
         lan,
         mode,
         locked: !!answers.length,
+        ...(s.stage === "BOX" ? { prizes } : {}),
         files: s.stage === "SETUP" ? photos : {},
         tv,
       });
@@ -446,14 +447,12 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     res.sendFile(resolve("client/dist/index.html")),
   );
   app.use((err, r, res, next) =>
-    res
-      .status(400)
-      .json({
-        error:
-          err.message === "DUPLICATE"
-            ? "중복 사진입니다"
-            : "입력 또는 권한을 확인하세요",
-      }),
+    res.status(400).json({
+      error:
+        err.message === "DUPLICATE"
+          ? "중복 사진입니다"
+          : "입력 또는 권한을 확인하세요",
+    }),
   );
   const url = "http://127.0.0.1:" + port + "/mc#" + login;
   http.listen(port, "0.0.0.0", () => dir === "data" && console.log("MC", url));

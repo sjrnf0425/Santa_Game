@@ -91,22 +91,23 @@ export function play(
     award(2, win ? 60000 : 20000);
     phase("DONE");
   };
-  const quizEnd = (ok = false) => {
-    if (ok) {
-      award(t, 10000);
-      s.scores[t]++;
-    }
+  const reopen = () => {
+    s.turn = null;
+    s.retry = false;
+    phase("OPEN");
+  };
+  const quizEnd = () => {
+    award(t, 10000);
+    s.scores[t]++;
     s.result =
-      s.photos["q" + s.photo].answer +
-      " · " +
-      (ok ? ["아빠", "엄마"][t] + " +1점" : "0점");
+      s.photos["q" + s.photo].answer + " · " + ["아빠", "엄마"][t] + " +1점";
     phase("RESULT");
   };
   const compare = () => {
     s.open = [];
     s.turn = s.n % 2;
-    if (s.n === 16 || s.found.length === 16) phase("DONE");
-    else if (s.n === 13) phase("HINT", 3);
+    if (s.n >= 8 || s.found.length === 16) phase("DONE");
+    else if (s.n === 5) phase("HINT", 3);
     else phase("FLIP");
   };
   const shoot = () => {
@@ -141,7 +142,7 @@ export function play(
   check(!s.paused, "PAUSED");
   if (action === "tick") {
     check(actor === "clock" && s.deadline !== null && now >= s.deadline);
-    if (["OPEN", "RETRY"].includes(p)) quizEnd();
+    if (["OPEN", "RETRY"].includes(p)) reopen();
     else if (p === "SPEAK") phase("JUDGE");
     else if (p === "MISS") compare();
     else if (["PREVIEW", "HINT"].includes(p)) phase("FLIP");
@@ -171,7 +172,7 @@ export function play(
   if (player) {
     check(mine, "FORBIDDEN");
     if (action === "box" && at("BOX", "PICK")) {
-      check(valid(x, 6) && !s.boxes[x]);
+      check(valid(x, s.boxes.length) && s.boxes[x] === null);
       s.lastBox = x;
       s.boxes[x] = s.prizes[x];
       award(t, s.boxes[x]);
@@ -302,7 +303,8 @@ export function play(
           ["SPEAK", "JUDGE"].includes(p) &&
           ["정답", "오답", "무응답"].includes(x),
       );
-      if (x === "정답" || s.retry) quizEnd(x === "정답");
+      if (x === "정답") quizEnd();
+      else if (s.retry) reopen();
       else {
         s.retry = true;
         s.turn = 1 - t;
@@ -337,6 +339,10 @@ export function play(
       s.mode = "host";
       phase("ASK", 20);
       break;
+    case "giveup":
+      check(g === "QUIZ" && ["OPEN", "RETRY", "SPEAK", "JUDGE"].includes(p));
+    // MC confirms both players have withdrawn. Advance without awarding points.
+    // fall through
     case "next":
       if (g === "SETUP") {
         check(s.answers.length === 7 && Object.keys(s.photos).length === 20);
@@ -350,12 +356,14 @@ export function play(
       } else if (g === "PRACTICE") {
         check(s.practice.every(Boolean));
         enter("BOX");
-        s.prizes = shuffle([5, 5, 10, 10, 15, 15].map((i) => i * 1000));
-        s.boxes = Array(6).fill(null);
+        s.prizes = shuffle(
+          [0, 1, 5, 5, 10, 10, 15, 15, 30].map((i) => i * 1000),
+        );
+        s.boxes = Array(s.prizes.length).fill(null);
       } else if (at("BOX", "DONE")) {
         enter("QUIZ");
         s.reserve = 10;
-      } else if (at("QUIZ", "RESULT")) {
+      } else if (at("QUIZ", "RESULT") || action === "giveup") {
         if (n === 9) {
           enter("SHOT");
           s.shots = [[], []];

@@ -63,7 +63,8 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
     act("show");
     act("shown", null, "tv");
     expire();
-    act("next");
+    expect(s.phase).toBe("OPEN");
+    act("giveup");
   }
   act("next");
   for (let i = 0; i < 10; i++) act("record", 0);
@@ -71,10 +72,10 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
   act("next");
   act("next");
   expire();
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 8; i++) {
     act("flip", 0, s.turn);
     expect(() => act("flip", 0, s.turn)).toThrow();
-    act("flip", last && i === 15 ? 8 : 1, s.turn);
+    act("flip", last && i === 7 ? 8 : 1, s.turn);
     if (s.phase === "MISS") expire();
     if (s.phase === "HINT") {
       hints++;
@@ -103,6 +104,54 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
   }
   expect(s.stage).toBe("RESULT");
   expect(wallet(s).payoutBySeat.reduce((a, b) => a + b)).toBe(
-    last ? 150000 : 140000,
+    last ? 121000 : 111000,
   );
+});
+
+test("랜덤박스 9칸, 꽝 재선택 금지, 각자 3회", () => {
+  const s: any = { ...fresh(), stage: "PRACTICE", practice: [true, true] };
+  const act = (action, x = null, a = "mc") =>
+    play(s, a, action, x, 0, (k) => k - 1);
+  act("next");
+  act("draw");
+  expect(s.prizes).toEqual([
+    0, 1000, 5000, 5000, 10000, 10000, 15000, 15000, 30000,
+  ]);
+  act("box", 0, s.turn);
+  expect(() => act("box", 0, s.turn)).toThrow();
+  for (const i of [8, 7, 6, 5, 4]) act("box", i, s.turn);
+  expect(s.phase).toBe("DONE");
+  expect(() => act("box", 1, s.turn)).toThrow();
+  for (const owner of [0, 1])
+    expect(s.awards.filter((a) => a.owner === owner)).toHaveLength(3);
+});
+test("양쪽 반복 오답과 시간 만료 뒤에도 정답 유지, MC만 포기 처리", () => {
+  const s: any = {
+    ...fresh(),
+    stage: "QUIZ",
+    phase: "OPEN",
+    photos: { q0: { answer: "답" } },
+    photo: 0,
+  };
+  const act = (a, b, x = null, time = 0) => play(s, a, b, x, time);
+  for (let i = 0; i < 4; i++) {
+    act(0, "buzz");
+    act("mc", "judge", "오답");
+    expect(() => act(0, "buzz")).toThrow();
+    act(1, "buzz");
+    act("mc", "judge", "무응답");
+    expect(s.phase).toBe("OPEN");
+    expect(s.n).toBe(0);
+    expect(s.result).toBeFalsy();
+  }
+  act(0, "buzz");
+  act("mc", "judge", "오답");
+  act("clock", "tick", null, 5000);
+  expect(s.turn).toBeNull();
+  expect(() => act(0, "giveup")).toThrow();
+  expect(() => act("mc", "next")).toThrow();
+  act("mc", "giveup");
+  expect(s.n).toBe(1);
+  expect(s.phase).toBe("WAIT");
+  expect(s.awards).toHaveLength(0);
 });
