@@ -1,0 +1,409 @@
+import { randomInt, randomUUID } from "node:crypto";
+export const stages =
+  "SETUP AVATAR PAIR PRACTICE BOX QUIZ SHOT BREAK MEMORY MIND BOUNCE PREDICT RESULT CLOSED".split(
+    " ",
+  );
+export const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+export function check(value: any, code = "INVALID") {
+  if (!value) throw Error(code);
+}
+export function fresh() {
+  return {
+    id: randomUUID(),
+    revision: 0,
+    stage: "SETUP",
+    phase: "WAIT",
+    turn: null,
+    seats: [null, null],
+    ready: [false, false],
+    practice: [false, false],
+    awards: [],
+    wins: [],
+    scores: [0, 0],
+    photos: {},
+    answers: [],
+    mode: "host",
+    paused: false,
+    deadline: null,
+    windowId: null,
+    roundId: randomUUID(),
+    n: 0,
+  };
+}
+export function wallet(s: any) {
+  const [a, b, sharedWon] = [0, 1, 2].map((i) =>
+    sum(s.awards.filter((x) => x.owner === i).map((x) => x.won)),
+  );
+  return {
+    individualWon: [a, b],
+    sharedWon,
+    payoutBySeat: [a + sharedWon / 2, b + sharedWon / 2],
+  };
+}
+export function play(
+  s: any,
+  actor: any,
+  action: string,
+  x: any,
+  now = Date.now(),
+  rand = randomInt,
+) {
+  const { stage: g, phase: p, n, turn: t } = s,
+    host = actor === "mc",
+    player = [0, 1].includes(actor),
+    mine = player && actor === t;
+  const at = (stage, phase?) => g === stage && (!phase || p === phase);
+  const valid = (i, k) => Number.isInteger(i) && i >= 0 && i < k;
+  const award = (owner, won, unit = n) => {
+    check(
+      !s.awards.some(
+        (a) => a.stage === g && a.unit === unit && a.owner === owner,
+      ),
+      "LOCKED",
+    );
+    s.awards.push({ stage: g, owner, won, unit });
+  };
+  const phase = (name, seconds = 0) => {
+    s.phase = name;
+    s.deadline = seconds ? now + seconds * 1000 : null;
+    s.windowId = randomUUID();
+  };
+  const shuffle = (a) => {
+    for (let i = a.length - 1; i; i--) {
+      let j = rand(i + 1);
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const enter = (stage, name = "WAIT") => {
+    Object.assign(s, {
+      stage,
+      n: 0,
+      turn: null,
+      roundId: randomUUID(),
+      result: "",
+      mode: "host",
+    });
+    phase(name);
+  };
+  const finish = (win) => {
+    s.wins.push(win);
+    award(2, win ? 60000 : 20000);
+    phase("DONE");
+  };
+  const quizEnd = (ok = false) => {
+    if (ok) {
+      award(t, 10000);
+      s.scores[t]++;
+    }
+    s.result =
+      s.photos["q" + s.photo].answer +
+      " · " +
+      (ok ? ["아빠", "엄마"][t] + " +1점" : "0점");
+    phase("RESULT");
+  };
+  const compare = () => {
+    s.open = [];
+    s.turn = s.n % 2;
+    if (s.n === 16 || s.found.length === 16) phase("DONE");
+    else if (s.n === 13) phase("HINT", 3);
+    else phase("FLIP");
+  };
+  const shoot = () => {
+    s.turn = Math.floor(s.n / 2) % 2;
+    s.team = (s.first + s.n) % 2;
+    phase("RECORD");
+  };
+  if (action === "pause") {
+    check(
+      host &&
+        !s.paused &&
+        stages.indexOf(g) >= 3 &&
+        !["RESULT", "CLOSED"].includes(g),
+    );
+    s.left = s.deadline === null ? null : Math.max(0, s.deadline - now);
+    s.deadline = null;
+    s.paused = true;
+    return;
+  }
+  if (action === "resume") {
+    check(host && s.paused);
+    s.paused = false;
+    s.deadline = s.left === null ? null : now + s.left;
+    s.windowId = randomUUID();
+    return;
+  }
+  if (action === "ready") {
+    check(player && !s.ready[actor] && (g === "PAIR" || s.paused));
+    s.ready[actor] = true;
+    return;
+  }
+  check(!s.paused, "PAUSED");
+  if (action === "tick") {
+    check(actor === "clock" && s.deadline !== null && now >= s.deadline);
+    if (["OPEN", "RETRY"].includes(p)) quizEnd();
+    else if (p === "SPEAK") phase("JUDGE");
+    else if (p === "MISS") compare();
+    else if (["PREVIEW", "HINT"].includes(p)) phase("FLIP");
+    else if (p === "ASK") phase("PICK");
+    else if (p === "DISCUSS") phase("OVERTIME");
+    else check(false);
+    return;
+  }
+  check(!s.deadline || now < s.deadline, "TIMEOUT");
+  if (action === "buzz") {
+    check(player, "FORBIDDEN");
+    if (at("PRACTICE")) {
+      check(!s.practice[actor]);
+      s.practice[actor] = true;
+      return;
+    }
+    check(at("QUIZ") && (p === "OPEN" || (p === "RETRY" && mine)), "LOCKED");
+    s.turn = actor;
+    phase("SPEAK", 5);
+    return;
+  }
+  if (action === "shown") {
+    check(actor === "tv" && at("QUIZ", "LOADING"), "FORBIDDEN");
+    phase("OPEN", 12);
+    return;
+  }
+  if (player) {
+    check(mine, "FORBIDDEN");
+    if (action === "box" && at("BOX", "PICK")) {
+      check(valid(x, 6) && !s.boxes[x]);
+      s.lastBox = x;
+      s.boxes[x] = s.prizes[x];
+      award(t, s.boxes[x]);
+      s.n++;
+      s.turn = 1 - t;
+      if (s.n === 6) phase("DONE");
+    } else if (action === "flip" && at("MEMORY", "FLIP")) {
+      check(valid(x, 16) && !s.open.includes(x) && !s.found.includes(x));
+      s.open.push(x);
+      if (s.open.length === 1) s.turn = 1 - t;
+      else {
+        s.n++;
+        if (s.deck[x] === s.deck[s.open[0]]) {
+          s.found.push(...s.open);
+          award(2, 10000);
+          compare();
+        } else phase("MISS", 3);
+      }
+    } else if (action === "two" && at("MIND", "PICK")) {
+      check(
+        Array.isArray(x) &&
+          x.length === 2 &&
+          x[0] !== x[1] &&
+          x.every((i) => valid(i, 4)),
+      );
+      let ok = x.includes(s.hidden);
+      s.hits += Number(ok);
+      s.result =
+        "보물 " +
+        (s.hidden + 1) +
+        "번 · 선택 " +
+        x.map((i) => i + 1).join(", ") +
+        " · " +
+        (ok ? "성공" : "실패");
+      if (n === 4) finish(s.hits >= 3);
+      else phase("RESULT");
+    } else if (action === "review" && at("BOUNCE", "REVIEW")) {
+      check(["yes", "retry"].includes(x));
+      if (x === "retry") {
+        phase("REQUEST");
+        return;
+      }
+      s.throws[s.team].push(s.pending);
+      s.n++;
+      if (s.n >= 12 && s.n % 2 === 0 && sum(s.throws[0]) !== sum(s.throws[1]))
+        finish(sum(s.throws[0]) > sum(s.throws[1]));
+      else shoot();
+    } else if (
+      action === "predict" &&
+      at("PREDICT") &&
+      ["DISCUSS", "OVERTIME"].includes(p)
+    ) {
+      check(["A", "B"].includes(x));
+      let ok = x === s.answers[n];
+      s.hits += Number(ok);
+      s.result =
+        "딸 " +
+        s.answers[n] +
+        " · 부모님 " +
+        x +
+        " · " +
+        (ok ? "일치" : "불일치");
+      if (n === 6) finish(s.hits >= 4);
+      else phase("RESULT");
+    } else check(false, "LOCKED");
+    return;
+  }
+  check(host, "FORBIDDEN");
+  switch (action) {
+    case "lock":
+      check(
+        at("SETUP") &&
+          !s.answers.length &&
+          Array.isArray(x) &&
+          x.length === 7 &&
+          x.every((a) => ["A", "B"].includes(a)),
+      );
+      s.answers = x;
+      break;
+    case "assign":
+      check(
+        at("AVATAR") &&
+          valid(x, 4) &&
+          !s.seats.includes(x) &&
+          s.seats.includes(null),
+      );
+      s.seats[s.seats.indexOf(null)] = x;
+      break;
+    case "reset":
+      check(at("AVATAR") || at("PAIR"));
+      s.seats = [null, null];
+      enter("AVATAR");
+      break;
+    case "draw":
+      check((g === "BOX" || g === "BOUNCE") && p === "WAIT");
+      s.first = rand(2);
+      if (g === "BOX") {
+        s.turn = s.first;
+        phase("PICK");
+      } else shoot();
+      break;
+    case "switch":
+      if (at("MIND", "WAIT")) {
+        s.mode = s.mode === "host" ? "daughter" : "host";
+      } else {
+        check(at("SHOT", "WAIT") && valid(x, 2));
+        s.turn = x;
+      }
+      break;
+    case "show":
+    case "replace":
+      check(g === "QUIZ");
+      if (action === "show") {
+        check(p === "WAIT");
+        s.photo = n;
+      } else {
+        check(!["WAIT", "RESULT"].includes(p) && s.reserve < 12);
+        s.photo = s.reserve++;
+      }
+      s.turn = null;
+      s.retry = false;
+      s.roundId = randomUUID();
+      phase("LOADING");
+      break;
+    case "judge":
+      check(
+        g === "QUIZ" &&
+          ["SPEAK", "JUDGE"].includes(p) &&
+          ["정답", "오답", "무응답"].includes(x),
+      );
+      if (x === "정답" || s.retry) quizEnd(x === "정답");
+      else {
+        s.retry = true;
+        s.turn = 1 - t;
+        phase("RETRY", 5);
+      }
+      break;
+    case "record":
+      check(
+        p === "RECORD" &&
+          ["SHOT", "BOUNCE"].includes(g) &&
+          valid(x, g === "SHOT" ? 3 : 4),
+      );
+      if (g === "BOUNCE") {
+        s.pending = x;
+        phase("REVIEW");
+      } else {
+        let a = s.shots[t];
+        a.push(x);
+        if (a.length === 5) award(t, Math.min(40000, 10000 + 5000 * sum(a)));
+        s.n++;
+        s.turn = 1 - t;
+        if (s.n === 10) phase("DONE");
+      }
+      break;
+    case "retry":
+      check(at("BOUNCE", "REQUEST"));
+      phase(x ? "RECORD" : "REVIEW");
+      break;
+    case "hide":
+      check(at("MIND", "WAIT") && s.mode === "daughter" && valid(x, 4));
+      s.hidden = x;
+      s.mode = "host";
+      phase("ASK", 20);
+      break;
+    case "next":
+      if (g === "SETUP") {
+        check(s.answers.length === 7 && Object.keys(s.photos).length === 20);
+        enter("AVATAR");
+      } else if (g === "AVATAR") {
+        check(!s.seats.includes(null));
+        enter("PAIR");
+      } else if (g === "PAIR") {
+        check(s.ready.every(Boolean));
+        enter("PRACTICE");
+      } else if (g === "PRACTICE") {
+        check(s.practice.every(Boolean));
+        enter("BOX");
+        s.prizes = shuffle([5, 5, 10, 10, 15, 15].map((i) => i * 1000));
+        s.boxes = Array(6).fill(null);
+      } else if (at("BOX", "DONE")) {
+        enter("QUIZ");
+        s.reserve = 10;
+      } else if (at("QUIZ", "RESULT")) {
+        if (n === 9) {
+          enter("SHOT");
+          s.shots = [[], []];
+          s.turn = 0;
+        } else {
+          s.n++;
+          s.result = "";
+          s.turn = null;
+          phase("WAIT");
+        }
+      } else if (at("SHOT", "WAIT")) phase("RECORD");
+      else if (at("SHOT", "DONE")) enter("BREAK");
+      else if (g === "BREAK") {
+        enter("MEMORY");
+        s.deck = shuffle(Array.from({ length: 16 }, (_, i) => i % 8));
+        s.open = [];
+        s.found = [];
+        s.turn = 0;
+      } else if (at("MEMORY", "WAIT")) phase("PREVIEW", 10);
+      else if (at("MEMORY", "DONE")) {
+        enter("MIND");
+        s.turn = 0;
+        s.hits = 0;
+      } else if (at("MIND", "DONE")) {
+        enter("BOUNCE");
+        s.throws = [[], []];
+      } else if (at("BOUNCE", "DONE")) {
+        enter("PREDICT");
+        s.turn = 0;
+        s.hits = 0;
+        phase("DISCUSS", 30);
+      } else if (at("PREDICT", "DONE")) enter("RESULT");
+      else if (["MIND", "PREDICT"].includes(g) && p === "RESULT") {
+        s.n++;
+        s.turn = 1 - t;
+        s.result = "";
+        if (g === "MIND") phase("WAIT");
+        else phase("DISCUSS", 30);
+      } else check(false, "LOCKED");
+      break;
+    case "finish":
+      check(g === "RESULT");
+      s.photos = {};
+      s.answers = [];
+      delete s.hidden;
+      enter("CLOSED");
+      break;
+    default:
+      check(false);
+  }
+}

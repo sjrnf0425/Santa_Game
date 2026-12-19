@@ -1,0 +1,371 @@
+import { io } from "socket.io-client";
+import { chromium } from "playwright";
+import { start } from "./server/index.ts";
+import sharp from "sharp";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+let now = Date.now(),
+  dir = mkdtempSync(join(tmpdir(), "santa-"));
+let app = start(
+  49173,
+  dir,
+  () => now,
+  (n) => n - 1,
+);
+let browser, mc, tv, dad, mom;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const tick = async (n) => {
+  now += n * 1000;
+  app.tick();
+  await wait(120);
+};
+const click = async (page, name) => {
+  await page.getByRole("button", { name, exact: true }).first().click();
+  await wait(65);
+};
+const host = (name) => click(mc, name);
+const see = (page, name) =>
+  page.getByText(name, { exact: false }).first().waitFor();
+const next = () => host("다음으로");
+const fit = async (page) =>
+  assert(
+    await page.evaluate(
+      () =>
+        document.body.scrollWidth <= innerWidth &&
+        document.body.scrollHeight <= innerHeight &&
+        (!document.querySelector("article") ||
+          document.querySelector("article").scrollWidth <=
+            document.querySelector("article").clientWidth),
+    ),
+  );
+try {
+  browser = await chromium.launch({
+    channel: "chrome",
+    args: ["--no-proxy-server"],
+  });
+  async function page(w, h) {
+    let p = await browser.newPage({ viewport: { width: w, height: h } });
+    p.setDefaultTimeout(3500);
+    p.on("pageerror", (e) => console.log(e.message));
+    return p;
+  }
+  mc = await page(1400, 900);
+  tv = await page(1280, 720);
+  dad = await page(320, 640);
+  mom = await page(390, 800);
+  await mc.goto(app.url);
+  let created = mc.waitForResponse((r) => r.url().endsWith("/api/rooms"));
+  await host("새 방 만들기");
+  let path = "/api/rooms/" + (await (await created).json()).roomId;
+  let api = new URL(path, app.url).href;
+  let ip = await mc.locator("nav select").inputValue();
+  let invite = () =>
+    mc.request.post(api + "/invites", { data: { ip, slot: 0 } });
+  assert.equal((await invite()).status(), 400);
+  let tvUrl;
+  await mc.evaluate(() => {
+    window.open = (url) => (window.tvUrl = url);
+  });
+  await host("TV 열기");
+  tvUrl = await mc.evaluate(() => window.tvUrl);
+  await tv.goto(tvUrl);
+  await see(tv, "공개 화면");
+  await mc.locator("[type=checkbox]").check();
+  await mc.locator("summary").click();
+  for (let q of await mc
+    .locator("details button")
+    .all()
+    .then((a) => a.filter((_, i) => i % 2 === 0).slice(0, 7)))
+    await q.click();
+  await host("7답 잠금 · 수정 불가");
+  let files = [];
+  for (let i = 0; i < 20; i++)
+    files.push({
+      name: "answer" + i + ".png",
+      mimeType: "image/png",
+      buffer: await sharp(
+        Buffer.from(
+          '<svg width="160" height="160"><rect width="160" height="160" fill="rgb(' +
+            i * 10 +
+            ',80,40)"/><text x="35" y="90" font-size="54" fill="white">' +
+            i +
+            "</text></svg>",
+        ),
+      )
+        .png()
+        .toBuffer(),
+    });
+  await mc.locator("[multiple]").setInputFiles(files.slice(0, 12));
+  await see(mc, "12 / 20장");
+  await host("기억력 8");
+  await mc.locator("[multiple]").setInputFiles(files.slice(12, 19));
+  await see(mc, "19 / 20장");
+  assert(
+    await mc.getByRole("button", { name: "캐릭터 선택 시작" }).isDisabled(),
+  );
+  const upload = (slot, file) =>
+    mc.request.post(api + "/photos", {
+      multipart: { kind: "m", slot: String(slot), file },
+    });
+  assert.equal((await upload(7, files[12])).status(), 400);
+  assert.equal(
+    (
+      await upload(7, { ...files[12], buffer: Buffer.from("invalid") })
+    ).status(),
+    400,
+  );
+  assert.equal((await upload(8, files[19])).status(), 400);
+  assert.equal(
+    (
+      await upload(7, { ...files[12], buffer: Buffer.alloc(10485761) })
+    ).status(),
+    400,
+  );
+  await mc.locator("[multiple]").setInputFiles(files.slice(19));
+  await see(mc, "20 / 20장");
+  await host("캐릭터 선택 시작");
+  await host("곰");
+  await host("토끼");
+  let urls = [];
+  mc.on("response", async (r) => {
+    if (r.url().endsWith("/invites") && r.ok()) urls.push((await r.json()).url);
+  });
+  await host("확정하고 QR 보기");
+  await tv.locator(".qr").nth(1).waitFor();
+  await fit(tv);
+  let original = urls[0];
+  const redeem = (url) =>
+    dad.request.post(url.split("/join")[0] + "/api/join", {
+      data: { token: url.split("#")[1] },
+    });
+  let expiring = (await (await invite()).json()).url;
+  assert.equal((await redeem(original)).status(), 400);
+  await tick(301);
+  assert.equal((await redeem(expiring)).status(), 400);
+  let fresh = [
+    (await (await invite()).json()).url,
+    (
+      await (
+        await mc.request.post(api + "/invites", { data: { ip, slot: 1 } })
+      ).json()
+    ).url,
+  ];
+  urls = fresh;
+  for (let [i, page] of [dad, mom].entries()) {
+    await page.goto(urls[i]);
+    await click(page, "맞아요 · 준비 완료");
+    await fit(page);
+    assert.equal(
+      (
+        await page.request.post(urls[i].split("/join")[0] + "/api/join", {
+          data: { token: urls[i].split("#")[1] },
+        })
+      ).status(),
+      400,
+    );
+  }
+  console.log("pair OK");
+  const peers = await Promise.all(
+    [dad, mom].map(async (page, i) => {
+      const { value } = (await page.context().cookies()).find(
+        (c) => c.name === "seat",
+      );
+      const c = io(new URL(urls[i]).origin, {
+        forceNew: true,
+        transports: ["websocket"],
+        extraHeaders: { Cookie: "seat=" + value },
+        reconnection: false,
+      });
+      const peer = { c, state: null };
+      c.on("snapshot", (v) => (peer.state = v));
+      await new Promise((r) => c.once("snapshot", r));
+      assert.equal(peer.state.actor, i);
+      return peer;
+    }),
+  );
+  await dad.setViewportSize({ width: 640, height: 320 });
+  await fit(dad);
+  await dad.setViewportSize({ width: 320, height: 640 });
+  await host("연습 시작");
+  await click(dad, "정답!");
+  await click(mom, "정답!");
+  await host("본게임 시작");
+  await host("선공 추첨");
+  for (let i = 0; i < 6; i++) {
+    let a = i % 2 ? dad : mom;
+    await a.locator(".boxes button").nth(i).click();
+    await click(a, "상자 열기");
+  }
+  await next();
+  for (let i = 0; i < 10; i++) {
+    await host("문제 열기");
+    await see(tv, "버저를 누르세요");
+    if (!i) {
+      await host("예비 사진 교체");
+      await see(tv, "버저를 누르세요");
+      assert(!(await dad.locator("body").innerText()).includes("answer"));
+      await click(mom, "정답!");
+      await tick(5);
+      await host("오답");
+      await host("확정");
+    }
+    if (i === 1) {
+      await wait(80);
+      const { id, windowId, roundId, revision } = peers[0].state;
+      assert(
+        !(
+          "answer" in peers[0].state ||
+          "photos" in peers[0].state ||
+          "answers" in peers[0].state ||
+          "image" in peers[0].state
+        ),
+      );
+      const buzz = (n) => ({
+        roomId: id,
+        windowId,
+        roundId,
+        revision,
+        action: "buzz",
+        cmdId: "simultaneous-" + n,
+      });
+      const emit = (n) =>
+        peers[n % 2].c.timeout(3000).emitWithAck("command", buzz(n));
+      const acks = await Promise.all(
+        Array.from({ length: 22 }, (_, n) => emit(n)),
+      );
+      assert.equal(acks.filter((a) => a.ok).length, 1);
+      const win = acks.findIndex((a) => a.ok);
+      assert.deepEqual(await emit(win), acks[win]);
+      console.log("simultaneous buzz and replay OK");
+    } else await click(dad, "정답!");
+    await host("정답");
+    await host("확정");
+    await next();
+  }
+  peers.forEach(({ c }) => c.disconnect());
+  console.log("quiz OK");
+  await host("연습 완료 · 기록 시작");
+  for (let i = 0; i < 10; i++) {
+    await host("2점");
+    await host("확정");
+  }
+  await next();
+  await host("기억력 게임 준비");
+  await host("10초 미리보기");
+  await fit(tv);
+  const media = await tv.locator(".cards img").first().getAttribute("src");
+  await tv.setViewportSize({ width: 1920, height: 1080 });
+  await fit(tv);
+  await tick(10);
+  for (let i = 0; i < 8; i++) {
+    let [a, b] = i % 2 ? [mom, dad] : [dad, mom];
+    await a.locator(".cards button").nth(i).click();
+    await wait(100);
+    if (i === 0) {
+      let card = await dad.locator(".cards img").first().getAttribute("src");
+      await dad.reload();
+      await see(mc, "재개");
+      await see(dad, "일시정지");
+      app.close();
+      await wait(250);
+      app = start(
+        49173,
+        dir,
+        () => now,
+        (n) => n - 1,
+      );
+      await mc.goto(app.url);
+      await mc.waitForFunction(
+        () =>
+          !location.hash &&
+          document.body.innerText.includes("재개") &&
+          !document.body.innerText.includes("연결 복구 중"),
+      );
+      await mc.evaluate(() => {
+        window.open = (url) => (window.tvUrl = url);
+      });
+      await mc.locator("nav button").first().click();
+      await tv.goto(await mc.evaluate(() => window.tvUrl));
+      await tv.waitForFunction(
+        () => !location.hash && document.body.innerText.includes("일시정지"),
+      );
+      await dad.reload();
+      await mom.reload();
+      await see(dad, "일시정지");
+      await see(mom, "일시정지");
+      await see(tv, "일시정지");
+      assert.equal(
+        await dad.locator(".cards img").first().getAttribute("src"),
+        card,
+      );
+      await host("재개");
+    }
+    await b
+      .locator(".cards button")
+      .nth(i + 8)
+      .click();
+    await wait(100);
+  }
+  await next();
+  console.log("memory OK");
+  for (let i = 0; i < 5; i++) {
+    await host("딸 모드 전환");
+    await host("🎁 1");
+    await host("숨기기 확정");
+    await tick(20);
+    let a = i % 2 ? mom : dad;
+    await click(a, "🎁 1");
+    await click(a, "🎁 2");
+    await click(a, "두 칸 확정");
+    await next();
+  }
+  await host("선공 추첨");
+  for (let i = 0; i < 14; i++) {
+    let a = Math.floor(i / 2) % 2 ? mom : dad;
+    await host(i === 13 ? "3점" : "1점");
+    await host("확정");
+    if (!i) {
+      await click(a, "재투구 요청");
+      await host("동의 · 다시 던지기");
+      await host("1점");
+      await host("확정");
+    }
+    await click(a, "승인");
+  }
+  await next();
+  for (let i = 0; i < 7; i++) {
+    if (!i) await tick(30);
+    let a = i % 2 ? mom : dad;
+    await a.getByRole("button", { name: /^A ·/ }).click();
+    await click(a, "확정");
+    await next();
+  }
+  await see(tv, "500,000원");
+  await fit(tv);
+  mc.once("dialog", (d) => d.accept());
+  await host("종료 및 사진 삭제");
+  await see(mc, "삭제 완료");
+  assert.equal(
+    (await mc.request.get(new URL(media, app.url).href)).status(),
+    403,
+  );
+  console.log("500000 OK");
+} catch (e) {
+  for (let a of [mc, tv, dad, mom])
+    if (a)
+      console.log(
+        (
+          await a
+            .locator("body")
+            .innerText()
+            .catch(() => "")
+        ).slice(0, 280),
+      );
+  throw e;
+} finally {
+  await browser?.close();
+  app.close();
+  rmSync(dir, { recursive: true, force: true });
+}
