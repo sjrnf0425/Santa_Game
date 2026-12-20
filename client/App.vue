@@ -18,7 +18,22 @@ const confirm = window.confirm.bind(window);
 const names = ["아빠", "엄마"],
   animals = ["곰", "토끼", "고양이", "펭귄"],
   money = (x) => x.toLocaleString("ko") + "원";
-const prizeText = (value) => (value === 0 ? "꽝" : money(value));
+const teamResult = computed(
+  () => ["MIND", "BOUNCE"].includes(g.value) && p.value === "DONE",
+);
+const won = computed(() => s.value.wins?.at(-1));
+const resultImage = (slot) =>
+  "/results/" +
+  (won.value ? "happy" : "sad") +
+  "-" +
+  s.value.seats[slot] +
+  ".png";
+const owner = (i) => s.value.owners?.[i];
+const prize = (i) => s.value.boxes[i] ?? (mc ? s.value.prizes?.[i] : null);
+const reward = computed(
+  () =>
+    s.value.awards.find((a) => a.stage === g.value && a.owner === 2)?.won ?? 0,
+);
 const finale = computed(() => ["RESULT", "CLOSED"].includes(g.value));
 const sound = useSound(mc);
 const { bg, fx, muted, status } = sound;
@@ -90,12 +105,12 @@ const label = {
   SPEAK: "말해 주세요!",
   JUDGE: "MC 판정 대기",
   PREVIEW: "사진 위치를 기억하세요",
-  HINT: "마지막 힌트",
+  HINT: "전체 힌트",
   MISS: "아쉬워요!",
   ASK: "숨기기 완료 · 질문 시간",
   PICK: "선택하세요",
-  REVIEW: "대표 승인 대기",
-  REQUEST: "재투구 요청",
+  REVIEW: "MC 점수 확인",
+  REQUEST: "MC 점수 확인",
   DONE: "종목 종료",
   DISCUSS: "상의 시간",
   OVERTIME: "선택을 기다려요",
@@ -528,7 +543,13 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
     </section>
     <template v-else>
       <header v-if="phone">
-        <i :class="'a' + s.seats[me]" />
+        <img
+          v-if="teamResult"
+          class="mood-avatar"
+          :src="resultImage(me)"
+          :alt="animals[s.seats[me]]"
+        />
+        <i v-else :class="'a' + s.seats[me]" />
         <div>
           {{ names[me] }} · {{ animals[s.seats[me]]
           }}<small>내 획득 상금 {{ connected ? "" : "· 갱신 대기" }}</small
@@ -670,7 +691,9 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             <img src="/tree.svg" alt="" /><span>{{ titles[g] }}</span
             ><img src="/tree.svg" alt="" />
           </h1>
-          <p v-if="!phone || g !== 'MEMORY' || p === 'WAIT'">{{ rules[g] }}</p>
+          <p v-if="!teamResult && (!phone || g !== 'MEMORY' || p === 'WAIT')">
+            {{ rules[g] }}
+          </p>
         </template>
         <div v-if="!connected || s.paused" class="alert">
           {{
@@ -679,7 +702,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               : "연결 복구 중"
           }}
         </div>
-        <div v-if="!phone && active" class="wallet">
+        <div v-if="!phone && active && !teamResult" class="wallet">
           <span v-for="(name, i) in names"
             ><i :class="'a' + s.seats[i]" />{{ name }}
             {{ money(s.individualWon[i]) }}</span
@@ -885,16 +908,20 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
           >
             다시 고르기
           </button>
-          <div class="status" v-if="active && g !== 'BREAK'">
+          <div class="status" v-if="active && g !== 'BREAK' && !teamResult">
             <span v-if="['QUIZ', 'MIND', 'PREDICT'].includes(g)"
               >{{ s.n + 1 }} /
               {{ g === "QUIZ" ? 10 : g === "MIND" ? 5 : 7 }}</span
             >
-            <span v-if="s.turn !== null && !['DONE', 'RESULT'].includes(p)"
+            <span
+              v-if="
+                g !== 'BOUNCE' &&
+                s.turn !== null &&
+                !['DONE', 'RESULT'].includes(p)
+              "
               ><i :class="'a' + s.seats[s.turn]" />{{
                 mine ? "내 차례" : names[s.turn]
-              }}
-              {{ g === "BOUNCE" ? "대표" : "" }}</span
+              }}</span
             >
             {{
               phone && g === "MEMORY" && p === "FLIP" ? "카드 선택" : label[p]
@@ -962,36 +989,68 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               ></template
             >
           </template>
-          <button
+          <div
+            class="first-choice"
             v-if="mc && ['BOX', 'BOUNCE'].includes(g) && p === 'WAIT'"
-            @click="cmd('draw')"
           >
-            선공 추첨
-          </button>
-          <template v-if="g === 'BOX'"
-            ><p>{{ s.n }} / 6회 {{ mc ? " · MC 전용 금액 미리보기" : "" }}</p>
+            선공 선택
+            <button
+              v-for="(team, i) in g === 'BOX' ? names : ['부모님', '딸']"
+              @click="cmd('draw', i)"
+            >
+              {{ team }} 먼저
+            </button>
+          </div>
+          <template v-if="g === 'BOX'">
+            <p>
+              {{ s.n }} / 6회
+              {{
+                p === "DONE"
+                  ? " · 흐린 칸은 미선택"
+                  : mc
+                    ? " · MC 전용 금액 미리보기"
+                    : ""
+              }}
+            </p>
             <div class="boxes">
               <button
                 v-for="(v, i) in s.boxes"
-                :disabled="!mine || v !== null"
-                :class="{
-                  red: draft === i,
-                  opened: v !== null,
-                  last: s.lastBox === i,
-                }"
+                :key="i"
+                :disabled="!mine || p !== 'PICK' || v !== null"
+                :class="[
+                  {
+                    red: draft === i,
+                    opened: v !== null,
+                    last: s.lastBox === i,
+                    unclaimed: p === 'DONE' && owner(i) == null,
+                  },
+                  owner(i) != null ? 'animal-' + s.seats[owner(i)] : null,
+                ]"
                 @click="draft = i"
               >
-                <span v-if="v !== null">{{ prizeText(v) }}</span>
-                <template v-else
-                  >🎁 {{ i + 1
-                  }}<small v-if="mc" class="secret">{{
-                    s.prizes ? prizeText(s.prizes[i]) : "서버 재시작 필요"
-                  }}</small></template
+                <span v-if="owner(i) != null" class="box-owner"
+                  ><i :class="'a' + s.seats[owner(i)]" />{{
+                    names[owner(i)]
+                  }}</span
                 >
+                <span v-else-if="v === null">🎁 {{ i + 1 }}</span>
+                <span v-else class="unused-label">미선택</span>
+                <span
+                  v-if="prize(i) != null"
+                  :class="v === null ? 'secret' : 'box-value'"
+                >
+                  <img
+                    v-if="prize(i) === 0"
+                    class="empty-prize"
+                    src="/results/empty.png"
+                    alt="꽝"
+                  />
+                  <template v-else>{{ money(prize(i)) }}</template>
+                </span>
               </button>
-            </div></template
-          >
-          <template v-if="['SHOT', 'BOUNCE'].includes(g)">
+            </div>
+          </template>
+          <template v-if="['SHOT', 'BOUNCE'].includes(g) && !teamResult">
             <h2 v-if="g === 'BOUNCE' && p !== 'WAIT' && p !== 'DONE'">
               {{ s.n >= 12 ? "연장 · " : ""
               }}{{ s.team ? "딸 라코니" : names[s.turn] }} 투구
@@ -1029,25 +1088,32 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               </button></template
             >
             <h2 v-if="p === 'REVIEW'">입력 {{ s.pending }}점</h2>
-            <template v-if="p === 'REVIEW' && mine"
-              ><button @click="cmd('review', 'yes')">승인</button
-              ><button @click="cmd('review', 'retry')">
-                재투구 요청
-              </button></template
-            >
-            <template v-if="p === 'REQUEST' && mc"
-              ><button @click="cmd('retry', true)">동의 · 다시 던지기</button
-              ><button @click="cmd('retry', false)">재검토</button></template
-            >
+            <template v-if="mc && ['REVIEW', 'REQUEST'].includes(p)">
+              <button @click="cmd('review', 'yes')">다음 투구</button>
+              <button class="red" @click="cmd('review', 'retry')">
+                재투구
+              </button>
+            </template>
           </template>
           <template v-if="g === 'MEMORY'"
             ><div>
               찾은 쌍 {{ s.found.length / 2 }} / 8　남은 시도
               {{ Math.max(0, 8 - s.n) }} / 8
             </div>
+            <button
+              v-if="mc && p !== 'DONE'"
+              :disabled="s.hintUsed || p !== 'FLIP'"
+              @click="cmd('hint')"
+            >
+              {{ s.hintUsed ? "힌트 사용 완료" : "힌트 보기 · 3초" }}
+            </button>
+            <p v-if="p === 'DONE' && s.found.length < 16">
+              전체 카드 공개 · 찾지 못한 짝은 흐리게 표시됩니다.
+            </p>
             <div class="cards">
               <button
                 v-for="(card, i) in s.cards"
+                :class="{ missed: p === 'DONE' && !s.found.includes(i) }"
                 :disabled="!!card || p !== 'FLIP' || !mine"
                 @click="cmd('flip', i)"
               >
@@ -1064,13 +1130,14 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                 </span>
               </button></div
           ></template>
-          <template v-if="g === 'MIND'">
+          <template v-if="g === 'MIND' && !teamResult">
             <button v-if="mc && p === 'WAIT'" @click="cmd('switch')">
               {{ s.mode === "daughter" ? "진행석 복귀" : "딸 모드 전환" }}
             </button>
-            <div class="row">
+            <div class="row mind-boxes">
               <button
                 v-for="j in 4"
+                :aria-pressed="pick.includes(j - 1) || draft === j - 1"
                 :disabled="
                   !((mc && s.mode === 'daughter') || (mine && p === 'PICK'))
                 "
@@ -1080,6 +1147,13 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                 🎁 {{ j }}
               </button>
             </div>
+            <p v-if="mine && p === 'PICK'" aria-live="polite">
+              {{
+                pick.length
+                  ? "선택한 상자 · " + pick.map((i) => i + 1 + "번").join(", ")
+                  : "상자 두 개를 선택하세요"
+              }}
+            </p>
             <button
               v-if="mine && p === 'PICK'"
               :disabled="pick.length !== 2"
@@ -1098,9 +1172,42 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               {{ "AB"[i] }} · {{ q }}
             </button></template
           >
-          <p v-if="['MIND', 'PREDICT'].includes(g)">성공 {{ s.hits }}회</p>
-          <h2 v-if="s.result">{{ s.result }}</h2>
-          <h2 v-if="p === 'DONE' && s.wins.length">
+          <section
+            v-if="teamResult"
+            class="team-result"
+            :class="{ lost: !won }"
+          >
+            <img
+              class="verdict"
+              :src="won ? '/results/win.png' : '/results/lose.png'"
+              :alt="won ? '승리' : '실패'"
+            />
+            <strong>공동 상금 {{ money(reward) }}</strong>
+            <div class="cast">
+              <figure v-if="!won">
+                <img src="/results/raccoon.png" alt="웃는 산타 너구리" />
+                <figcaption>딸</figcaption>
+              </figure>
+              <figure v-for="slot in phone ? [me] : [0, 1]" :key="slot">
+                <img
+                  :src="resultImage(slot)"
+                  :alt="(won ? '웃는 ' : '우는 ') + animals[s.seats[slot]]"
+                />
+                <figcaption>{{ names[slot] }}</figcaption>
+              </figure>
+            </div>
+            <p v-if="g === 'MIND'">
+              5판 중 {{ s.hits }}번 성공 · {{ s.result }}
+            </p>
+            <p v-else>
+              부모님 {{ total(s.throws[0]) }}점 · 딸 {{ total(s.throws[1]) }}점
+            </p>
+          </section>
+          <p v-if="!teamResult && ['MIND', 'PREDICT'].includes(g)">
+            성공 {{ s.hits }}회
+          </p>
+          <h2 v-if="s.result && !teamResult">{{ s.result }}</h2>
+          <h2 v-if="p === 'DONE' && g === 'PREDICT'">
             {{
               s.wins.at(-1)
                 ? "부모님 승리 · 공동 6만 원"

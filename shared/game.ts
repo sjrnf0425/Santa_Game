@@ -107,7 +107,6 @@ export function play(
     s.open = [];
     s.turn = s.n % 2;
     if (s.n >= 8 || s.found.length === 16) phase("DONE");
-    else if (s.n === 5) phase("HINT", 3);
     else phase("FLIP");
   };
   const shoot = () => {
@@ -196,6 +195,8 @@ export function play(
     if (action === "box" && at("BOX", "PICK")) {
       check(valid(x, s.boxes.length) && s.boxes[x] === null);
       s.lastBox = x;
+      s.owners ??= Array(s.boxes.length).fill(null);
+      s.owners[x] = t;
       s.boxes[x] = s.prizes[x];
       award(t, s.boxes[x]);
       s.n++;
@@ -231,17 +232,6 @@ export function play(
         (ok ? "성공" : "실패");
       if (n === 4) finish(s.hits >= 3);
       else phase("RESULT");
-    } else if (action === "review" && at("BOUNCE", "REVIEW")) {
-      check(["yes", "retry"].includes(x));
-      if (x === "retry") {
-        phase("REQUEST");
-        return;
-      }
-      s.throws[s.team].push(s.pending);
-      s.n++;
-      if (s.n >= 12 && s.n % 2 === 0 && sum(s.throws[0]) !== sum(s.throws[1]))
-        finish(sum(s.throws[0]) > sum(s.throws[1]));
-      else shoot();
     } else if (
       action === "predict" &&
       at("PREDICT") &&
@@ -290,7 +280,8 @@ export function play(
       break;
     case "draw":
       check((g === "BOX" || g === "BOUNCE") && p === "WAIT");
-      s.first = rand(2);
+      check(valid(x, 2));
+      s.first = x;
       if (g === "BOX") {
         s.turn = s.first;
         phase("PICK");
@@ -351,9 +342,29 @@ export function play(
         if (s.n === 10) phase("DONE");
       }
       break;
-    case "retry":
-      check(at("BOUNCE", "REQUEST"));
-      phase(x ? "RECORD" : "REVIEW");
+    case "review":
+      check(
+        g === "BOUNCE" &&
+          ["REVIEW", "REQUEST"].includes(p) &&
+          valid(s.pending, 4),
+      );
+      check(["yes", "retry"].includes(x));
+      if (x === "retry") {
+        delete s.pending;
+        phase("RECORD");
+        break;
+      }
+      s.throws[s.team].push(s.pending);
+      delete s.pending;
+      s.n++;
+      if (s.n >= 12 && s.n % 2 === 0 && sum(s.throws[0]) !== sum(s.throws[1]))
+        finish(sum(s.throws[0]) > sum(s.throws[1]));
+      else shoot();
+      break;
+    case "hint":
+      check(at("MEMORY", "FLIP") && !s.hintUsed, "LOCKED");
+      s.hintUsed = true;
+      phase("HINT", 3);
       break;
     case "hide":
       check(at("MIND", "WAIT") && s.mode === "daughter" && valid(x, 4));
@@ -384,9 +395,10 @@ export function play(
         check(s.practice.every(Boolean));
         enter("BOX");
         s.prizes = shuffle(
-          [0, 1, 5, 5, 10, 10, 15, 15, 30].map((i) => i * 1000),
+          [0, 0, 5, 5, 10, 10, 15, 15, 30].map((i) => i * 1000),
         );
         s.boxes = Array(s.prizes.length).fill(null);
+        s.owners = Array(s.prizes.length).fill(null);
       } else if (at("BOX", "DONE")) {
         enter("QUIZ");
         s.reserve = 10;
@@ -408,6 +420,7 @@ export function play(
         s.deck = shuffle(Array.from({ length: 16 }, (_, i) => i % 8));
         s.open = [];
         s.found = [];
+        s.hintUsed = false;
         s.turn = 0;
       } else if (at("MEMORY", "WAIT")) phase("PREVIEW", 10);
       else if (at("MEMORY", "DONE")) {

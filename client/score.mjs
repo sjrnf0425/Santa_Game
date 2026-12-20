@@ -205,7 +205,43 @@ clip("intro", 1.08, (b) => {
 });
 chime("start", [67, 72, 76, 79, 84], 0.093, 1.1);
 chime("draw", [76, 79, 76, 79, 84], 0.065, 0.3);
-chime("empty", [67, 62, 55], 0.125, 0.43);
+// A falling "아아…" from three slightly staggered voices, fading to breath.
+clip("empty", 1.55, (b) => {
+  for (const [pitch, pan, delay] of [
+    [242, -0.38, 0.03],
+    [194, 0.42, 0.1],
+    [305, 0.05, 0.15],
+  ]) {
+    let angle = 0;
+    mix(b, delay, 1.32, pan, (t) => {
+      const f =
+        pitch *
+        (1 +
+          0.11 * sin(Math.min(1, t * 4) * Math.PI) -
+          0.45 * (1 - exp(-2 * t)) +
+          0.012 * sin(32 * t));
+      angle += (tau * f) / rate;
+      let voice = 0;
+      for (let k = 1; k < 23; k++) {
+        const peak = (center, width) =>
+          1 / (1 + ((k * f - center) / width) ** 2);
+        voice +=
+          sin(k * angle) *
+          (0.45 / k +
+            0.42 * peak(815 - 240 * t, 104) +
+            0.34 * peak(1250 - 210 * t, 135) +
+            0.09 * peak(2600, 200));
+      }
+      return (
+        0.21 *
+        (voice + 0.054 * (rand() - 0.5)) *
+        Math.min(1, t * 16) *
+        Math.max(0, 1 - t / 1.32) ** 1.25
+      );
+    });
+  }
+  note(b, 0.72, 55, 0.14, 0.76, 0, "bass");
+});
 chime("gift", [72, 76, 79, 84], 0.069, 0.84);
 chime("jackpot", [72, 76, 79, 84, 88, 91, 96], 0.08, 1.1);
 chime("open", [79, 84], 0.075, 0.35);

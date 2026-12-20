@@ -135,9 +135,10 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
       v.image = photos["q" + photo].id;
       if (a === "mc") v.answer = photos["q" + photo].answer;
     }
+    if (s.stage === "BOX" && s.phase === "DONE") v.boxes = prizes.slice();
     if (s.stage === "MEMORY")
       v.cards = deck.map((k, i) =>
-        ["PREVIEW", "HINT"].includes(s.phase) ||
+        ["PREVIEW", "HINT", "DONE"].includes(s.phase) ||
         s.open.includes(i) ||
         s.found.includes(i)
           ? photos["m" + k].id

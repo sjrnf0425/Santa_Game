@@ -23,7 +23,7 @@ test("금액 공개 시에만 선물 효과음", () => {
   expect(cue(base, { ...after, prizes: [30000] })).toBeUndefined();
   for (const [won, key] of [
     [0, "empty"],
-    [1000, "gift"],
+    [5000, "gift"],
     [30000, "jackpot"],
   ]) {
     expect(cue(base, { ...after, n: 1, lastBox: 0, boxes: [won] })).toBe(key);

@@ -41,7 +41,7 @@ export function cue(a: any, b: any): string | undefined {
   if (b.stage === "MEMORY") {
     if (b.found.length > a.found.length) return "match";
     if (p === "MISS" && changed) return "wrong";
-    if (p === "PREVIEW" && changed) return "hint";
+    if (["PREVIEW", "HINT"].includes(p) && changed) return "hint";
     if (
       b.open.length > a.open.length ||
       (changed && ["PREVIEW", "HINT", "MISS"].includes(a.phase))
@@ -57,7 +57,7 @@ export function cue(a: any, b: any): string | undefined {
     if (changed) return "turn";
   }
   if (b.stage === "BOUNCE" && changed) {
-    if (p === "REQUEST") return "retry";
+    if (p === "RECORD" && a.phase === "REVIEW" && a.n === b.n) return "retry";
     if (p === "REVIEW") return "review";
     if (b.n > a.n) return "points" + b.throws[a.team].at(-1);
     if (a.phase === "WAIT") return "draw";
@@ -186,9 +186,7 @@ export function useSound(mc: boolean) {
     clearTimeout(delayed);
     play(sound);
     if (!sound || v.paused) return;
-    if (v.phase === "HINT")
-      delayed = window.setTimeout(() => play("hint"), 430);
-    else if (v.phase === "DONE") {
+    if (v.phase === "DONE") {
       const victory = ["MIND", "BOUNCE", "PREDICT"].includes(v.stage)
         ? v.wins.at(-1)
         : v.stage === "MEMORY" && v.found.length === 16;
