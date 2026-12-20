@@ -1086,3 +1086,64 @@ button.launch:disabled {
     width: 40px;
   }
 }
+
+.tv article:has(.jackpot) {
+  background: radial-gradient(ellipse at 50% 45%, #fff3c9, #fffaf0 68%);
+}
+.jackpot h1 img {
+  display: block;
+  width: min(72vw, 120vh);
+  margin: 0 auto 4vh;
+}
+.payout-stage {
+  display: grid;
+  grid-template-columns: 1fr 0.85fr 1fr;
+  align-items: end;
+  max-width: 145vh;
+  margin: auto;
+}
+.payout-stage figure {
+  margin: 0;
+}
+.payout-stage img {
+  display: block;
+  margin: auto;
+  image-rendering: pixelated;
+}
+.payout-stage figure img {
+  width: min(32vw, 39vh);
+}
+.payout-stage figcaption {
+  font-size: min(3vw, 4.3vh);
+  margin-top: 1vh;
+}
+.payout-stage strong {
+  display: block;
+  color: #ab222b;
+  font-size: min(4.6vw, 6.4vh);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.vault-dance {
+  grid-area: 1/2;
+  padding-bottom: 2vh;
+}
+.vault-dance img:first-child {
+  width: min(25vw, 32vh);
+  position: relative;
+  z-index: 1;
+}
+.vault-dance img:last-child {
+  width: min(20vw, 24vh);
+  margin-top: -1.5vh;
+}
+.jackpot-total {
+  background: #10483e;
+  color: #fff1bf;
+  width: fit-content;
+  margin: 4vh auto 0;
+  padding: 0.25em 1.3em;
+  border-radius: 2em;
+  font-size: min(3vw, 3.5vh);
+  border: 3px solid #dba753;
+}

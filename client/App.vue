@@ -692,7 +692,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             <span aria-hidden="true">✦</span>
           </div>
         </div>
-        <template v-if="g !== 'SETUP'">
+        <template v-if="g !== 'SETUP' && !(tv && g === 'RESULT')">
           <div class="eyebrow" v-if="!phone">✦　CHRISTMAS　 /　2026　 ✦</div>
           <h1 class="holiday">
             <img src="/tree.svg" alt="" /><span>{{ titles[g] }}</span
@@ -1260,7 +1260,28 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
           >
             {{ nextLabel }}
           </button>
-          <template v-if="['RESULT', 'CLOSED'].includes(g)">
+          <div v-if="tv && g === 'RESULT'" class="jackpot">
+            <h1><img src="/finale/title.png" alt="금고가 열렸어요!" /></h1>
+            <div class="payout-stage">
+              <figure v-for="(name, i) in names" :key="name">
+                <img
+                  :src="'/finale/' + s.seats[i] + '.gif'"
+                  :alt="animals[s.seats[i]] + ' · 돈을 들고 춤추는 ' + name"
+                />
+                <figcaption>
+                  {{ name }}<strong>{{ money(s.payoutBySeat[i]) }}</strong>
+                </figcaption>
+              </figure>
+              <div class="vault-dance">
+                <img src="/finale/4.gif" alt="눈물을 흘리며 웃는 산타 너구리" />
+                <img src="/intro/vault.png" alt="금고" />
+              </div>
+            </div>
+            <div class="jackpot-total">
+              총 지급액 {{ money(total(s.payoutBySeat)) }}
+            </div>
+          </div>
+          <template v-else-if="['RESULT', 'CLOSED'].includes(g)">
             <h2>
               결승 {{ s.wins.filter(Boolean).length }}승 ·
               {{ s.wins.filter(Boolean).length >= 2 ? "부모님" : "라코니" }}
