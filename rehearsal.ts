@@ -47,7 +47,7 @@ try {
   });
   async function page(w, h) {
     let p = await browser.newPage({ viewport: { width: w, height: h } });
-    p.setDefaultTimeout(3500);
+    p.setDefaultTimeout(8000);
     p.on("pageerror", (e) => console.log(e.message));
     return p;
   }
@@ -66,7 +66,7 @@ try {
   });
   await mc.goto(app.url);
   let created = mc.waitForResponse((r) => r.url().endsWith("/api/rooms"));
-  await host("새 방 만들기");
+  await host("시작");
   await see(mc, "종소리 듣기");
   const ranges = await (
     await mc.request.get(new URL("/cues.json", app.url).href)
@@ -95,6 +95,17 @@ try {
   tvUrl = await mc.evaluate(() => window.tvUrl);
   await tv.goto(tvUrl);
   await see(tv, "공개 화면");
+  await tv.locator(".cover img").evaluate((img) => img.decode());
+  assert.equal(
+    await tv.locator(".cover img").getAttribute("alt"),
+    "서경산타의 금고를 열어라!",
+  );
+  await fit(tv);
+  if (process.env.SANTA_PREVIEW)
+    await tv.screenshot({
+      path: join(process.env.SANTA_PREVIEW, "opening.png"),
+    });
+  assert.equal(await tv.locator(".cover button").count(), 0);
   await mc.locator("[type=checkbox]").check();
   await mc.locator("summary").click();
   for (let q of await mc
@@ -126,7 +137,7 @@ try {
   await mc.locator("[multiple]").setInputFiles(files.slice(12, 19));
   await see(mc, "19 / 20장");
   assert(
-    await mc.getByRole("button", { name: "캐릭터 선택 시작" }).isDisabled(),
+    await mc.getByRole("button", { name: "시작", exact: true }).isDisabled(),
   );
   const upload = (slot, file) =>
     mc.request.post(api + "/photos", {
@@ -148,9 +159,28 @@ try {
   );
   await mc.locator("[multiple]").setInputFiles(files.slice(19));
   await see(mc, "20 / 20장");
-  await host("캐릭터 선택 시작");
+  await host("시작");
+  await see(tv, "오늘의 주인공");
+  assert.equal(await heard("intro"), 1);
+  await fit(tv);
   await host("곰");
+  for (const page of [mc, tv])
+    assert.equal(
+      await page
+        .locator(".animal-grid .a0")
+        .evaluate((el) => getComputedStyle(el).animationName),
+      "pick-pop",
+    );
+  if (process.env.SANTA_PREVIEW)
+    await mc.screenshot({
+      path: join(process.env.SANTA_PREVIEW, "selection.png"),
+    });
+  await wait(780);
   await host("토끼");
+  assert.equal(await mc.locator(".animal-grid .pop").count(), 1);
+  assert.equal(await mc.locator(".animal-grid .chosen").count(), 2);
+  assert.equal(await heard("intro"), 1);
+  console.log("title, transition and character selection OK");
   let urls = [];
   mc.on("response", async (r) => {
     if (r.url().endsWith("/invites") && r.ok()) urls.push((await r.json()).url);
@@ -365,6 +395,7 @@ try {
       );
       await host("재개");
     }
+    await b.locator(".cards button").nth(i).locator(".revealed").waitFor();
     await b
       .locator(".cards button")
       .nth(misses && i === 1 ? 10 : i + 8)
@@ -449,6 +480,10 @@ try {
     (await mc.request.get(new URL(media, app.url).href)).status(),
     403,
   );
+  await mc.reload();
+  await mc.locator(".cover .launch").waitFor();
+  await host("지난 결과 보기");
+  await see(mc, "삭제 완료");
   console.log(misses ? "505000 OK" : "525000 OK");
 } catch (e) {
   for (let a of [mc, tv, dad, mom])

@@ -8,6 +8,7 @@ export function cue(a: any, b: any): string | undefined {
   const p = b.phase,
     changed = a.phase !== p;
   if (a.stage !== b.stage) {
+    if (a.stage === "SETUP" && b.stage === "AVATAR") return "intro";
     if (b.stage === "RESULT") return "finale";
     if (b.stage === "CLOSED") return;
     return b.stage === "BREAK" ? "finish" : "start";

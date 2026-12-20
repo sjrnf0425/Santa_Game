@@ -19,14 +19,21 @@ const names = ["아빠", "엄마"],
   animals = ["곰", "토끼", "고양이", "펭귄"],
   money = (x) => x.toLocaleString("ko") + "원";
 const prizeText = (value) => (value === 0 ? "꽝" : money(value));
-const finale = computed(() => ["RESULT", "CLOSED"].includes(g.value));
+const returning = ref(false);
+const finale = computed(
+  () => !returning.value && ["RESULT", "CLOSED"].includes(g.value),
+);
 const sound = useSound(mc);
 const { bg, fx, muted, status } = sound;
 function interact(event: Event) {
   if (!mc) return;
   sound.unlock();
   const button = (event.target as HTMLElement).closest("button");
-  if (button && !button.disabled && !button.closest(".mixer"))
+  if (
+    button &&
+    !button.disabled &&
+    !button.closest(".mixer, .launch, .animal-grid")
+  )
     sound.play(button.textContent?.trim() === "취소" ? "cancel" : "tap");
 }
 async function audition() {
@@ -36,8 +43,10 @@ async function audition() {
   await nextTick();
   sound.play("gift");
 }
+const titleText = "서경산타의 금고를 열어라!";
+const popping = ref<number[]>([]);
 const titles = {
-  SETUP: "산타의 금고를 열어라!",
+  SETUP: titleText,
   AVATAR: "오늘의 주인공은 누구인가요?",
   PAIR: "내 캐릭터로 입장하세요",
   PRACTICE: "버저 연습",
@@ -133,7 +142,6 @@ const nextLabel = computed(() => {
   if (p.value === "DONE" || p.value === "RESULT") return "다음으로";
   if (p.value !== "WAIT") return "";
   return {
-    SETUP: "캐릭터 선택 시작",
     AVATAR: "확정하고 QR 보기",
     PAIR: "연습 시작",
     PRACTICE: "본게임 시작",
@@ -181,6 +189,8 @@ run(async () => {
   if (tv) await api("/api/tv", { key: sessionStorage.tv });
   socket = io({ auth: { role, key: tv ? sessionStorage.tv : null } });
   socket.on("snapshot", (v) => {
+    if (!v.cleaned) returning.value = false;
+    else if (mc && !s.value.id && v.stage === "CLOSED") returning.value = true;
     if (
       v.phase !== s.value.phase ||
       v.n !== s.value.n ||
@@ -191,6 +201,13 @@ run(async () => {
       draft.value = null;
       error.value = "";
     }
+    if (v.stage === "AVATAR" && g.value === "AVATAR" && connected.value) {
+      popping.value = popping.value.filter((i) => v.seats.includes(i));
+      for (const id of v.seats)
+        if (id !== null && !s.value.seats.includes(id)) popping.value.push(id);
+    } else popping.value = [];
+    if (g.value !== v.stage && v.stage === "AVATAR")
+      nextTick(() => window.scrollTo(0, 0));
     sound.update(v);
     if (phone && (g.value !== v.stage || v.phase === "PREVIEW")) {
       nextTick(() => document.querySelector("article")?.scrollTo(0, 0));
@@ -365,16 +382,37 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
       ></span>
     </div>
     <div v-if="error" class="error" @click="error = ''">{{ error }}</div>
-    <section v-if="!s.id" class="hero">
-      <b>CHRISTMAS / 2026</b>
-      <h1>산타의 금고를 열어라!</h1>
-      <img class="welcome-tree" src="/tree.svg" alt="크리스마스 트리" />
-      <div class="row"><i v-for="a in 4" :class="'a' + (a - 1)" /></div>
-      <button v-if="mc && connected" @click="run(() => api('/api/rooms'))">
-        새 방 만들기
+    <section
+      v-if="returning || (!s.id && !phone) || (tv && g === 'SETUP')"
+      class="cover"
+    >
+      <h1><img src="/title.png" :alt="titleText" /></h1>
+      <button v-if="returning" class="last-result" @click="returning = false">
+        지난 결과 보기
       </button>
-      <p v-else>연결 대기 중</p>
+      <div class="cover-actions">
+        <button
+          v-if="mc && connected"
+          class="launch"
+          @click="run(() => api('/api/rooms'))"
+        >
+          시작
+        </button>
+        <span v-else-if="tv && connected" class="launch public-start"
+          >시작</span
+        >
+        <div class="cover-label">
+          {{
+            !connected
+              ? "연결 대기 중"
+              : tv
+                ? "TV 공개 화면 · MC 준비 중"
+                : "MC 진행석 · 새 방 만들기"
+          }}
+        </div>
+      </div>
     </section>
+    <section v-else-if="!s.id" class="hero">연결 대기 중</section>
     <template v-else>
       <header v-if="phone">
         <i :class="'a' + s.seats[me]" />
@@ -445,16 +483,15 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
           }}
         </button>
       </div>
-      <article :class="{ memory: g === 'MEMORY' }">
-        <div class="eyebrow" v-if="!phone">✦　CHRISTMAS　 /　2026　 ✦</div>
-        <h1 class="holiday">
-          <img src="/tree.svg" alt="" /><span>{{ titles[g] }}</span
-          ><img src="/tree.svg" alt="" />
-        </h1>
-        <p v-if="!phone || g !== 'MEMORY' || p === 'WAIT'">{{ rules[g] }}</p>
-        <div class="row" v-if="tv && g === 'SETUP'">
-          <i v-for="a in 4" :class="'a' + (a - 1)" />
-        </div>
+      <article :class="{ memory: g === 'MEMORY', entrance: g === 'AVATAR' }">
+        <template v-if="g !== 'SETUP'">
+          <div class="eyebrow" v-if="!phone">✦　CHRISTMAS　 /　2026　 ✦</div>
+          <h1 class="holiday">
+            <img src="/tree.svg" alt="" /><span>{{ titles[g] }}</span
+            ><img src="/tree.svg" alt="" />
+          </h1>
+          <p v-if="!phone || g !== 'MEMORY' || p === 'WAIT'">{{ rules[g] }}</p>
+        </template>
         <div v-if="!connected || s.paused" class="alert">
           {{
             connected
@@ -496,9 +533,31 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
         </button>
         <fieldset :disabled="!connected || busy || s.paused">
           <template v-if="g === 'SETUP' && mc">
+            <div class="prep">
+              <h1><img src="/title.png" :alt="titleText" /></h1>
+              <div class="launch-controls">
+                <b>캐릭터 선택 준비</b>
+                <p>
+                  사진 {{ Object.keys(s.files).length }}장 ·
+                  {{ s.locked ? "7답 잠금 완료" : "7답 입력 대기" }}
+                </p>
+                <button
+                  class="launch"
+                  :disabled="
+                    !testOK ||
+                    !s.locked ||
+                    Object.keys(s.files).length !== 20 ||
+                    uploading
+                  "
+                  @click="advance"
+                >
+                  시작
+                </button>
+              </div>
+            </div>
             <label
               ><input type="checkbox" v-model="testOK" /> 확장 모드에서 TV
-              테스트 문구를 확인했습니다</label
+              타이틀과 ‘TV 공개 화면’ 문구를 확인했습니다</label
             >
             <details>
               <summary>
@@ -613,7 +672,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               </div>
             </section>
             <b
-              >{{ Object.keys(s.files).length }} / 20장
+              >등록한 사진 {{ Object.keys(s.files).length }} / 20장
               {{ uploading ? "저장 중…" : "" }}</b
             >
           </template>
@@ -624,14 +683,18 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                 : "두 분 모두 골랐어요!"
             }}
           </h2>
-          <div v-if="g === 'AVATAR'" class="row">
+          <div v-if="g === 'AVATAR'" class="row animal-grid">
             <button
               v-for="(animal, i) in animals"
               :disabled="!mc || s.seats.includes(i)"
-              :class="{ chosen: s.seats.includes(i) }"
+              :key="animal"
+              :class="{ chosen: s.seats.includes(i), pop: popping.includes(i) }"
               @click="cmd('assign', i)"
             >
-              <i :class="'a' + i" />{{ animal }} {{ names[s.seats.indexOf(i)] }}
+              <i
+                :class="'a' + i"
+                @animationend="popping = popping.filter((id) => id !== i)"
+              />{{ animal }} {{ names[s.seats.indexOf(i)] }}
             </button>
           </div>
           <button
@@ -893,11 +956,6 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             class="red"
             v-if="mc && nextLabel"
             :disabled="
-              (g === 'SETUP' &&
-                (!testOK ||
-                  !s.locked ||
-                  Object.keys(s.files).length !== 20 ||
-                  uploading)) ||
               (g === 'AVATAR' && s.seats.includes(null)) ||
               (g === 'PAIR' && !s.ready.every(Boolean)) ||
               (g === 'PRACTICE' && !s.practice.every(Boolean))

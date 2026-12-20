@@ -186,6 +186,23 @@ chime("tap", [88], 0.02, 0.14, 0.14);
 chime("cancel", [72, 67], 0.06, 0.22, 0.21);
 chime("ready", [76, 83]);
 chime("lock", [72, 79, 84], 0.07, 0.38);
+// Two bright notes with a quick upward scoop on the second syllable.
+clip("intro", 1.08, (b) => {
+  note(b, 0, 83, 0.36, 0.24, -0.18);
+  mix(
+    b,
+    0.115,
+    0.87,
+    0.12,
+    (t) =>
+      0.32 *
+      (1 - exp(-260 * t)) *
+      exp(-6 * t) *
+      sin(tau * (1318.51 * t - 4.8 * (1 - exp(-58 * t)))),
+  );
+  note(b, 0.158, 88, 0.19, 0.86, 0.16);
+  note(b, 0.22, 95, 0.09, 0.65, 0.35);
+});
 chime("start", [67, 72, 76, 79, 84], 0.093, 1.1);
 chime("draw", [76, 79, 76, 79, 84], 0.065, 0.3);
 chime("empty", [67, 62, 55], 0.125, 0.43);
