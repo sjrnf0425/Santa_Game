@@ -214,7 +214,17 @@ async function run(fn) {
 window.addEventListener("hashchange", () => {
   if (location.hash) location.reload();
 });
-const key = location.hash.slice(1);
+const key = location.hash.slice(1).trim();
+const loginIssue = ref(""),
+  requested = ref(false);
+const retryConnection = () => location.reload();
+async function requestAddress() {
+  await run(async () => {
+    const result = await api("/api/login/request");
+    if (result.connected) return retryConnection();
+    requested.value = true;
+  });
+}
 history.replaceState(null, "", phone ? "/play" : location.pathname);
 run(async () => {
   if (role === "join")
@@ -223,9 +233,17 @@ run(async () => {
         "만료되었거나 이미 사용한 QR입니다. 연결된 휴대폰은 새로고침하고, 새 기기는 QR을 재발급받으세요.",
       );
     });
-  if (mc && key) await api("/api/login", { token: key });
-  if (tv && key) sessionStorage.tv = key;
-  if (tv) await api("/api/tv", { key: sessionStorage.tv });
+  try {
+    if (mc) await api("/api/login", { token: key });
+    if (tv) {
+      const tvKey = key || sessionStorage.tv;
+      await api("/api/tv", { key: tvKey });
+      sessionStorage.tv = tvKey;
+    }
+  } catch (e) {
+    loginIssue.value = e.message;
+    return;
+  }
   socket = io({ auth: { role, key: tv ? sessionStorage.tv : null } });
   socket.on("snapshot", (v) => {
     if (mc && !s.value.id && (!v.id || v.cleaned)) {
@@ -267,10 +285,13 @@ run(async () => {
     sound.disconnect();
     connected.value = false;
     busy.value = false;
-    if (reason === "io server disconnect")
-      error.value = mc
-        ? "터미널의 새 MC 주소로 접속하세요"
-        : "연결이 해제됐어요. 새 QR을 요청하세요.";
+    if (reason === "io server disconnect") {
+      if (mc || tv)
+        loginIssue.value = mc
+          ? "진행석 연결이 만료됐어요."
+          : "진행석에서 TV 열기를 다시 눌러 주세요.";
+      else error.value = "연결이 해제됐어요. 새 QR을 요청하세요.";
+    }
   });
 });
 async function shown() {
@@ -426,7 +447,24 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
       ></span>
     </div>
     <div v-if="error" class="error" @click="error = ''">{{ error }}</div>
-    <section v-if="!s.id" class="hero">
+    <section v-if="loginIssue" class="hero" role="alert">
+      <h1>{{ mc ? "진행석 연결" : "TV 연결" }}</h1>
+      <p>{{ loginIssue }}</p>
+      <template v-if="mc">
+        <p>
+          서버를 실행한 터미널의 최신 MC 주소를 # 뒤의 문자까지 모두 복사해
+          여세요.
+        </p>
+        <button v-if="!requested" @click="requestAddress">
+          터미널에 MC 주소 다시 표시
+        </button>
+        <p v-else>
+          터미널 맨 아래에 표시된 주소를 여세요. 저장된 게임은 유지됩니다.
+        </p>
+      </template>
+      <button @click="retryConnection">다시 연결</button>
+    </section>
+    <section v-else-if="!s.id" class="hero">
       {{ mc && connected ? "진행석 준비 중" : "연결 대기 중" }}
       <button v-if="mc && connected && !booting && error" @click="newRoom">
         다시 준비

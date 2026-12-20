@@ -8,11 +8,15 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 let now = Date.now(),
   dir = mkdtempSync(join(tmpdir(), "santa-"));
+let latestAddress = "";
 let app = start(
   49173,
   dir,
   () => now,
   (n) => n - 1,
+  (address) => {
+    latestAddress = address;
+  },
 );
 let browser, mc, tv, dad, mom;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -67,6 +71,24 @@ try {
   let created = mc.waitForResponse((r) => r.url().endsWith("/api/rooms"));
   await mc.goto(app.url);
   await see(mc, "게임 준비");
+  const roomId=(await (await created).json()).roomId;
+  // A browser with a live MC session may revisit the terminal link.
+  await mc.goto("about:blank");
+  await mc.goto(app.url);
+  await see(mc, "게임 준비");
+  // No cookie means no access with a consumed link.
+  await mc.context().clearCookies();
+  await mc.goto("about:blank");
+  await mc.goto(app.url);
+  await see(mc, "MC 주소가 만료");
+  assert.equal(await mc.locator(".gallery").count(), 0);
+  await host("터미널에 MC 주소 다시 표시");
+  await see(mc, "터미널 맨 아래");
+  assert(latestAddress && latestAddress !== app.url);
+  await mc.goto(latestAddress);
+  await see(mc, "게임 준비");
+  assert(!new URL(mc.url()).hash);
+  console.log("MC repeat login and session recovery OK");
   assert(await mc.getByRole("button", { name: "TV 열기" }).isDisabled());
   await host("소리 시작");
   await see(mc, "종소리 듣기");
@@ -83,7 +105,7 @@ try {
   await host("소리 켜기");
   await host("종소리 듣기");
   assert.equal(await heard("gift"), 1);
-  let path = "/api/rooms/" + (await (await created).json()).roomId;
+  let path = "/api/rooms/" + roomId;
   let api = new URL(path, app.url).href;
   let ip = await mc.locator("nav select").inputValue();
   let invite = () =>

@@ -17,6 +17,9 @@ export function start(
   dir = "data",
   clock = Date.now,
   rand = undefined,
+  showLogin: (address: string) => void = (address) => {
+    if (dir === "data") console.log("MC", address);
+  },
 ) {
   mkdirSync(dir, { recursive: true });
   const db = new DatabaseSync(resolve(dir, "room.db"));
@@ -41,10 +44,11 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     .flat()
     .filter((i) => i.family === "IPv4" && !i.internal)
     .map((i) => i.address);
-  const login = token(),
-    tv = token();
+  const tv = token();
+  let login = token();
+  const loginURL = () => "http://127.0.0.1:" + port + "/mc#" + login;
   let mc = "",
-    used = false,
+    lastRequest = -Infinity,
     links = [null, null],
     lan = ips[0],
     online = new Map();
@@ -298,12 +302,43 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     res.cookie("seat", k, { httpOnly: true, sameSite: "strict", path: "/" });
   }
   app.post("/api/login", (r, res) => {
-    check(local(r) && !used && r.body.token === login);
-    used = true;
+    // Reopening a consumed URL is safe only with the current MC cookie.
+    if (isMC(r)) return res.json({});
+    if (!local(r) || r.hostname !== "127.0.0.1")
+      return res
+        .status(403)
+        .json({
+          error: "진행석은 서버 노트북의 터미널 주소에서만 열 수 있어요.",
+        });
+    if (!login || r.body?.token !== login)
+      return res
+        .status(401)
+        .json({ error: "MC 주소가 만료됐거나 로그인이 필요합니다." });
+    login = "";
+    for (const [client, role] of online)
+      if (role === "mc") client.disconnect(true);
     let k = token();
     mc = hash(k);
     grant(res, k);
     res.json({});
+  });
+  // Never send a replacement login secret over HTTP. The host must see the console.
+  app.post("/api/login/request", (r, res) => {
+    if (
+      !local(r) ||
+      r.hostname !== "127.0.0.1" ||
+      r.headers.origin !== "http://" + r.headers.host
+    )
+      return res
+        .status(403)
+        .json({ error: "노트북에서 터미널에 표시된 MC 주소를 여세요." });
+    if (isMC(r)) return res.json({ connected: true });
+    if (clock() - lastRequest >= 5000) {
+      lastRequest = clock();
+      if (!login) login = token();
+      showLogin(loginURL());
+    }
+    res.json({ connected: false });
   });
   app.post("/api/join", (r, res) => {
     check(s && typeof r.body.token === "string");
@@ -321,7 +356,13 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     res.json({ slot: i });
   });
   app.post("/api/tv", (r, res) => {
-    check(local(r) && r.body.key === tv);
+    if (!local(r) || r.body?.key !== tv)
+      return res
+        .status(401)
+        .json({
+          error:
+            "TV 연결이 만료됐어요. MC 진행석에서 TV 열기를 다시 눌러 주세요.",
+        });
     res.cookie("screen", tv, {
       httpOnly: true,
       sameSite: "strict",
@@ -351,7 +392,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     isMC(r) ? next() : res.sendStatus(403),
   );
   app.post("/api/rooms", (r, res) => {
-    check(!s || s.cleaned);
+    if (s && !s.cleaned) return res.json({ roomId: s.id });
     for (let [c, a] of online) if (typeof a === "number") c.disconnect(true);
     links = [null, null];
     titleScreens.clear();
@@ -488,8 +529,8 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
           : "입력 또는 권한을 확인하세요",
     }),
   );
-  const url = "http://127.0.0.1:" + port + "/mc#" + login;
-  http.listen(port, "0.0.0.0", () => dir === "data" && console.log("MC", url));
+  const url = loginURL();
+  http.listen(port, "0.0.0.0", () => showLogin(url));
   return {
     url,
     tick,
