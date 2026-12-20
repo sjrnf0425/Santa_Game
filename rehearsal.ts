@@ -426,8 +426,10 @@ try {
   await fit(tv);
   await tick(10);
   await wait(300);
-  for (let i = 0; i < 8; i++) {
-    let [a, b] = i % 2 ? [mom, dad] : [dad, mom];
+  await see(tv, "16 / 16");
+  for (let attempt = 0; attempt < (misses ? 16 : 8); attempt++) {
+    const i = misses && attempt > 0 ? Math.max(1, attempt - 8) : attempt;
+    let [a, b] = attempt % 2 ? [mom, dad] : [dad, mom];
     if (i === 5) {
       await host("힌트 보기 · 3초");
       await see(tv, "전체 힌트");
@@ -510,6 +512,7 @@ try {
     }
   }
   assert.equal(await tv.locator(".cards .revealed").count(), 16);
+  await see(tv, misses ? "0 / 16" : "8 / 16");
   assert.equal(await tv.locator(".cards .missed").count(), misses ? 2 : 0);
   await fit(tv);
   await next();
@@ -585,13 +588,11 @@ try {
   await see(tv, misses ? "420,000원" : "525,000원");
   await wait(630);
   await capture(tv, "tv-finale");
-  assert.equal(
-    await tv
-      .locator(".winner i")
-      .first()
-      .evaluate((el) => getComputedStyle(el).animationName),
-    "dance",
-  );
+  const dancers = tv.locator(".payout-stage img");
+  assert.equal(await dancers.count(), 4);
+  assert(await dancers.evaluateAll((images) =>
+    images.every((img) => img.naturalWidth > 0 && img.src.endsWith(".gif")),
+  ));
   assert.equal(await tv.locator(".party span").count(), 84);
   assert.equal(await dad.locator(".winner i").count(), 1);
   await fit(tv);

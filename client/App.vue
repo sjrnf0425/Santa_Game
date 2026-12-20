@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MEMORY_ATTEMPTS } from "../shared/memory.ts";
 import { useSound } from "./sound.ts";
 import { ref, computed, nextTick } from "vue";
 import { defineStore, storeToRefs } from "pinia";
@@ -82,7 +83,7 @@ const rules = {
   QUIZ: "5초 안에 이름을 말하세요. 둘 다 틀려도 정답이 나올 때까지 재도전!",
   SHOT: "1.5m 거리에서 양말 공을 던져요. 일반 컵 1점, 별 컵 2점, 최고점만 인정!",
   BREAK: "5분 동안 식탁을 정리하고 물 한 잔 드세요.",
-  MEMORY: "여덟 번의 기회! 한 쌍을 찾을 때마다 공동 금고에 1만 원!",
+  MEMORY: `기회는 ${MEMORY_ATTEMPTS}번! 한 쌍을 찾을 때마다 공동 금고에 1만 원!`,
   MIND: "20초 동안 질문하고 두 상자를 고르세요. 5판 중 3번 찾으면 승리!",
   BOUNCE: "한 번 튕겨 컵 안에 남으면 앞부터 1·2·3점. 각 팀 6회, 동점이면 연장!",
   PREDICT: "30초간 상의하세요. 7개 중 4개를 맞히면 승리!",
@@ -1105,7 +1106,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
           <template v-if="g === 'MEMORY'"
             ><div>
               찾은 쌍 {{ s.found.length / 2 }} / 8　남은 시도
-              {{ Math.max(0, 8 - s.n) }} / 8
+              {{ Math.max(0, MEMORY_ATTEMPTS - s.n) }} / {{ MEMORY_ATTEMPTS }}
             </div>
             <button
               v-if="mc && p !== 'DONE'"

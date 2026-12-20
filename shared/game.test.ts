@@ -72,10 +72,10 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
   act("next");
   act("next");
   expire();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 16; i++) {
     act("flip", 0, s.turn);
     expect(() => act("flip", 0, s.turn)).toThrow();
-    act("flip", last && i === 7 ? 8 : 1, s.turn);
+    act("flip", last && i === 15 ? 8 : 1, s.turn);
     if (s.phase === "MISS") expire();
     if (i === 5) {
       expect(s.phase).toBe("FLIP");
@@ -86,6 +86,8 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
       expire();
     }
   }
+  expect(s.n).toBe(16);
+  expect(s.phase).toBe("DONE");
   expect(hints).toBe(1);
   act("next");
   for (let i = 0; i < 5; i++) {

@@ -1,3 +1,4 @@
+import { MEMORY_ATTEMPTS } from "./memory.ts";
 import { randomInt, randomUUID } from "node:crypto";
 export const stages =
   "SETUP AVATAR PAIR PRACTICE BOX QUIZ SHOT BREAK MEMORY MIND BOUNCE PREDICT RESULT CLOSED".split(
@@ -106,7 +107,7 @@ export function play(
   const compare = () => {
     s.open = [];
     s.turn = s.n % 2;
-    if (s.n >= 8 || s.found.length === 16) phase("DONE");
+    if (s.n >= MEMORY_ATTEMPTS || s.found.length === 16) phase("DONE");
     else phase("FLIP");
   };
   const shoot = () => {

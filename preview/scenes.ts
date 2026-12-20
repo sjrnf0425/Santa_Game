@@ -1,3 +1,4 @@
+import { MEMORY_ATTEMPTS } from "../shared/memory.ts";
 import { fresh, play } from "../shared/game.ts";
 // Capture checkpoints by replaying real game commands, including scoring.
 export function scenes(dad = 0, mom = 1) {
@@ -60,9 +61,9 @@ export function scenes(dad = 0, mom = 1) {
   next();
   mark("전체 보기");
   skip();
-  for (let i = 0; i < 8; i++) {
-    act("flip", i, s.turn);
-    act("flip", i < 5 ? i + 8 : i === 6 ? 5 : 6, s.turn);
+  for (let i = 0; i < MEMORY_ATTEMPTS; i++) {
+    act("flip", Math.min(i, 5), s.turn);
+    act("flip", i < 5 ? i + 8 : 6, s.turn);
     if (i === 1) mark("카드 선택");
     if (s.phase === "MISS") {
       if (i === 5) mark("불일치");
