@@ -65,7 +65,7 @@ export function cue(a: any, b: any): string | undefined {
     return "turn";
   }
 }
-export function useSound(mc: boolean) {
+export function useSound(mc: boolean, rehearsal = false) {
   const load = (key, def) => {
     const v = localStorage.getItem("santa-" + key);
     return ref(v === null ? def : Math.min(100, Math.max(0, Number(v) || 0)));
@@ -83,6 +83,8 @@ export function useSound(mc: boolean) {
     last,
     online = false;
   let delayed: number | undefined;
+  let pendingFinale = false;
+  let finaleSource: AudioBufferSourceNode | undefined;
   function levels() {
     if (!ctx) return;
     const quiet = ["SPEAK", "JUDGE", "ASK", "DISCUSS", "OVERTIME"].includes(
@@ -155,6 +157,10 @@ export function useSound(mc: boolean) {
       loading ??= prepare();
       await loading;
       status.value = "재생 중";
+      if (pendingFinale && last?.stage === "RESULT") {
+        pendingFinale = false;
+        play("finale");
+      }
     } catch {
       loading = undefined;
       status.value = "다시 시도";
@@ -174,18 +180,33 @@ export function useSound(mc: boolean) {
     const src = ctx.createBufferSource();
     src.buffer = bank;
     src.connect(effects);
+    if (name === "finale") {
+      finaleSource?.stop();
+      finaleSource = src;
+      src.onended = () => {
+        if (finaleSource === src) finaleSource = undefined;
+      };
+    }
     src.start(0, offset, length);
   }
   function update(v) {
     if (!mc) return;
     const old = last,
-      sound = online && old ? cue(old, v) : undefined;
+      jump = rehearsal && old && old.id !== v.id,
+      sound =
+        jump && v.stage === "RESULT"
+          ? "finale"
+          : online && old
+            ? cue(old, v)
+            : undefined;
     last = v;
     online = true;
     levels();
     if (!old || (old.revision === v.revision && old.id === v.id)) return;
     clearTimeout(delayed);
-    play(sound);
+    if (jump) finaleSource?.stop();
+    pendingFinale = sound === "finale" && (!bank || ctx?.state !== "running");
+    if (!pendingFinale) play(sound);
     if (!sound || v.paused) return;
     if (v.phase === "DONE") {
       const victory = ["MIND", "BOUNCE", "PREDICT"].includes(v.stage)
@@ -204,6 +225,7 @@ export function useSound(mc: boolean) {
     unlock,
     disconnect() {
       online = false;
+      pendingFinale = false;
       clearTimeout(delayed);
       levels();
     },

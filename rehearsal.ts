@@ -624,6 +624,10 @@ try {
     await a.getByRole("button", { name: i < 2 ? /^B ·/ : /^A ·/ }).click();
     await click(a, "확정");
     if (i < 2) await see(tv, "딸 B · 부모님 B · 일치");
+    if (i === 6) {
+      await see(tv, "7문제 중");
+      await tv.locator(".team-result .verdict").waitFor();
+    }
     await next();
   }
   await see(tv, misses ? "420,000원" : "525,000원");

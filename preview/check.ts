@@ -7,10 +7,40 @@ try {
   const p = await b.newPage({ viewport: { width: 1536, height: 900 } });
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
+  await p.addInitScript(() => {
+    window.starts = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      if (this.context.state === "running") window.starts.push(args[1]);
+    };
+  });
   await p.goto("http://127.0.0.1:4180/");
   await p.waitForTimeout(1200);
   const frames = p.frames().slice(1);
   assert.equal(frames.length, 4);
+  const mc = frames.find((f) => f.url().endsWith("/mc"));
+  const {
+    finale: [offset],
+  } = await (await p.request.get("http://127.0.0.1:4180/cues.json")).json();
+  await p.locator("#stage").focus();
+  await p.keyboard.press("End");
+  await p.keyboard.press("ArrowUp");
+  await p.selectOption("#stage", "RESULT");
+  await mc.waitForFunction((x) => window.starts.includes(x), offset, {
+    timeout: 5000,
+  });
+  const count = await mc.evaluate(
+    (x) => window.starts.filter((v) => v === x).length,
+    offset,
+  );
+  await p.locator("#reset").click();
+  await mc.waitForFunction(
+    ([x, n]) => window.starts.filter((v) => v === x).length === n + 1,
+    [offset, count],
+    { timeout: 3000 },
+  );
+  console.log("Finale and replay audio OK");
   const wait = (ms) => p.waitForTimeout(ms);
   for (const g of await p
     .locator("#stage option")
@@ -24,6 +54,22 @@ try {
     for (const name of await p.locator("nav button").allTextContents()) {
       await p.locator("nav button").getByText(name, { exact: true }).click();
       await wait(130);
+      if (g === "PREDICT" && ["승리", "실패"].includes(name)) {
+        console.log("PREDICT", name, "checking");
+        for (const f of frames) {
+          await f
+            .locator('.team-result .verdict[alt="' + name + '"]')
+            .waitFor({ timeout: 3000 });
+          assert.equal(
+            await f.locator(".cast figure").count(),
+            (f.url().endsWith("/play") ? 1 : 2) + Number(name === "실패"),
+          );
+          assert.match(
+            await f.locator(".team-result strong").innerText(),
+            name === "승리" ? /60,000/ : /20,000/,
+          );
+        }
+      }
       if (g === "MIND" && name === "실패" && process.env.SANTA_PREVIEW)
         await p.screenshot({ path: process.env.SANTA_PREVIEW + "/test.png" });
     }

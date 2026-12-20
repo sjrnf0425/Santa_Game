@@ -175,6 +175,10 @@
     }
     async function jump(i) {
       if (i < 0) return;
+      // Unlock the MC frame from the dashboard's user gesture before fetching.
+      main
+        .querySelector("iframe")
+        ?.contentWindow.dispatchEvent(new Event("preview-audio"));
       const r = await fetch("/jump", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

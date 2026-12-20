@@ -20,7 +20,7 @@ const names = ["아빠", "엄마"],
   animals = ["곰", "토끼", "고양이", "펭귄"],
   money = (x) => x.toLocaleString("ko") + "원";
 const teamResult = computed(
-  () => ["MIND", "BOUNCE"].includes(g.value) && p.value === "DONE",
+  () => ["MIND", "BOUNCE", "PREDICT"].includes(g.value) && p.value === "DONE",
 );
 const won = computed(() => s.value.wins?.at(-1));
 const resultImage = (slot) =>
@@ -36,7 +36,9 @@ const reward = computed(
     s.value.awards.find((a) => a.stage === g.value && a.owner === 2)?.won ?? 0,
 );
 const finale = computed(() => ["RESULT", "CLOSED"].includes(g.value));
-const sound = useSound(mc);
+const rehearsal = import.meta.env.MODE === "rehearsal";
+const sound = useSound(mc, rehearsal);
+if (rehearsal && mc) window.addEventListener("preview-audio", sound.unlock);
 const { bg, fx, muted, status } = sound;
 function interact(event: Event) {
   if (!mc) return;
@@ -1235,7 +1237,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               두 칸 확정
             </button>
           </template>
-          <template v-if="g === 'PREDICT'"
+          <template v-if="g === 'PREDICT' && !teamResult"
             ><button
               v-for="(q, i) in questions[s.n]"
               :disabled="!mine || !!s.result"
@@ -1247,6 +1249,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
           >
           <section
             v-if="teamResult"
+            :key="s.id"
             class="team-result"
             :class="{ lost: !won }"
           >
@@ -1272,6 +1275,9 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             <p v-if="g === 'MIND'">
               5판 중 {{ s.hits }}번 성공 · {{ s.result }}
             </p>
+            <p v-else-if="g === 'PREDICT'">
+              7문제 중 {{ s.hits }}개 정답 · {{ s.result }}
+            </p>
             <p v-else>
               부모님 {{ total(s.throws[0]) }}점 · 딸 {{ total(s.throws[1]) }}점
             </p>
@@ -1280,13 +1286,6 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             성공 {{ s.hits }}회
           </p>
           <h2 v-if="s.result && !teamResult">{{ s.result }}</h2>
-          <h2 v-if="p === 'DONE' && g === 'PREDICT'">
-            {{
-              s.wins.at(-1)
-                ? "부모님 승리 · 공동 6만 원"
-                : "딸 승리 · 공동 2만 원"
-            }}
-          </h2>
           <div v-if="draft !== null">
             <button @click="draft = null">취소</button
             ><button
