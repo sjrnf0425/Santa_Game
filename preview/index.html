@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><title>산타 게임 · 테스트</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #102c2a;
+      color: #fff6df;
+      font: 15px system-ui;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header,
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+      padding: 10px 14px;
+    }
+    header {
+      background: #18423e;
+    }
+    b {
+      color: #ffda80;
+      margin-right: 10px;
+    }
+    button,
+    select {
+      font: inherit;
+      background: #295550;
+      color: white;
+      border: 1px solid #54817b;
+      border-radius: 8px;
+      padding: 7px 11px;
+      cursor: pointer;
+    }
+    button:hover,
+    button.active,
+    select#stage {
+      background: #ffdb84;
+      color: #183732;
+    }
+    button:disabled {
+      opacity: 0.35;
+    }
+    #status {
+      margin-left: auto;
+      color: #add8c5;
+    }
+    main {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr min(21vw, 40vh) min(21vw, 40vh);
+      grid-template-rows: 1fr 1fr;
+      gap: 8px;
+      padding: 0 10px 10px;
+    }
+    section {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      background: #071e1b;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    section button {
+      padding: 4px;
+      border: 0;
+      border-radius: 0;
+      font-size: 13px;
+    }
+    section:nth-child(1),
+    section:nth-child(2) {
+      grid-column: span 2;
+    }
+    section:nth-child(3) {
+      grid-area: 1/3/3/4;
+    }
+    section:nth-child(4) {
+      grid-area: 1/4/3/5;
+    }
+    div {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+    iframe {
+      border: none;
+      position: absolute;
+      transform-origin: top left;
+      background: white;
+    }
+    main.single {
+      display: flex;
+    }
+    main.single section {
+      flex: 1;
+    }
+    [hidden] {
+      display: none;
+    }
+  </style>
+  <header>
+    <b>🎄 TEST · 연습용</b><button id="prev">‹ 이전</button
+    ><select id="stage" aria-label="스테이지"></select
+    ><button id="next">다음 ›</button><button id="reset">↻ 다시 보기</button>
+    <label
+      >아빠
+      <select id="dad"></select></label
+    ><label
+      >엄마
+      <select id="mom"></select></label
+    ><button id="all">네 화면</button
+    ><small id="status">샘플 데이터 · 저장 안 됨</small>
+  </header>
+  <nav></nav>
+  <main></main>
+  <script type="module">
+    const $ = (q) => document.querySelector(q),
+      main = $("main"),
+      stage = $("#stage"),
+      dad = $("#dad"),
+      mom = $("#mom");
+    const names = {
+      SETUP: "준비 · 타이틀",
+      AVATAR: "캐릭터 선택",
+      PAIR: "기기 연결",
+      PRACTICE: "버저 연습",
+      BOX: "랜덤박스",
+      QUIZ: "인물 스피드전",
+      SHOT: "사격장",
+      BREAK: "쉬는 시간",
+      MEMORY: "카드 쌍 맞추기",
+      MIND: "딸의 심리를 읽어라",
+      BOUNCE: "탁구공 바운스",
+      PREDICT: "딸의 선택 예측",
+      RESULT: "최종 결과",
+      CLOSED: "종료",
+    };
+    const { items, index, dadId, momId } = await fetch("/state").then((r) =>
+      r.json(),
+    );
+    let current = index,
+      focus = -1;
+    const stages = Object.keys(names);
+    stages.forEach((v, i) =>
+      stage.add(new Option(i + 1 + " · " + names[v], v)),
+    );
+    for (const el of [dad, mom])
+      ["곰", "토끼", "고양이", "펭귄"].forEach((a, i) =>
+        el.add(new Option(a, i)),
+      );
+    dad.value = dadId;
+    mom.value = momId;
+    function render() {
+      stage.value = items[current].stage;
+      $("#prev").disabled = stage.selectedIndex === 0;
+      $("#next").disabled = stage.selectedIndex === stages.length - 1;
+      $("nav").replaceChildren();
+      items.forEach(({ stage: g, name }, i) => {
+        if (g !== stage.value) return;
+        const b = document.createElement("button");
+        b.textContent = name;
+        b.classList.toggle("active", current === i);
+        b.onclick = () => jump(i);
+        $("nav").append(b);
+      });
+    }
+    async function jump(i) {
+      if (i < 0) return;
+      const r = await fetch("/jump", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ i, dad: +dad.value, mom: +mom.value }),
+      });
+      if (!r.ok) return alert("장면을 열지 못했습니다.");
+      current = i;
+      render();
+    }
+    for (const el of [dad, mom])
+      el.onchange = () => {
+        if (dad.value === mom.value)
+          (el === dad ? mom : dad).value = (+el.value + 1) % 4;
+        jump(current);
+      };
+    const go = (v) => jump(items.findIndex((x) => x.stage === v));
+    stage.onchange = () => go(stage.value);
+    $("#prev").onclick = () => go(stages[stage.selectedIndex - 1]);
+    $("#next").onclick = () => go(stages[stage.selectedIndex + 1]);
+    $("#reset").onclick = () => jump(current);
+    function zoom(n) {
+      focus = n;
+      main.classList.toggle("single", n >= 0);
+      [...main.children].forEach((el, i) => (el.hidden = n >= 0 && i !== n));
+    }
+    $("#all").onclick = () => zoom(-1);
+    ["mc", "tv", "dad", "mom"].forEach((role, i) => {
+      const section = document.createElement("section"),
+        label = ["MC 진행석", "TV 공개 화면", "아빠 휴대폰", "엄마 휴대폰"][i];
+      section.innerHTML =
+        "<button>" +
+        label +
+        ' ⤢</button><div><iframe title="' +
+        label +
+        '" src="/' +
+        role +
+        '"></iframe></div>';
+      section.firstChild.onclick = () => zoom(focus === i ? -1 : i);
+      main.append(section);
+      const box = section.lastChild,
+        f = box.firstChild;
+      new ResizeObserver(() => {
+        const w = i >= 2 ? 390 : i ? 1920 : 1366,
+          h = i >= 2 ? 844 : i ? 1080 : 768;
+        const k = Math.min(box.clientWidth / w, box.clientHeight / h);
+        f.style.cssText =
+          "width:" +
+          w +
+          "px;height:" +
+          h +
+          "px;left:" +
+          (box.clientWidth - w * k) / 2 +
+          "px;top:" +
+          (box.clientHeight - h * k) / 2 +
+          "px;transform:scale(" +
+          k +
+          ")";
+      }).observe(box);
+    });
+    window.addEventListener("message", (event) => {
+      if (
+        event.origin !== location.origin ||
+        event.source !== document.querySelector("iframe").contentWindow
+      )
+        return;
+      if (event.data.zoomTV) return zoom(1);
+      const g = event.data.stage;
+      if (g && stage.value !== g && stages.includes(g)) {
+        current = items.findIndex((item) => item.stage === g);
+        render();
+      }
+    });
+    render();
+  </script>
+</html>

@@ -314,6 +314,7 @@ run(async () => {
       return;
     }
     if (
+      v.id !== s.value.id ||
       v.phase !== s.value.phase ||
       v.n !== s.value.n ||
       v.stage !== g.value ||
@@ -330,6 +331,8 @@ run(async () => {
     } else popping.value = [];
     if (g.value !== v.stage && v.stage === "AVATAR")
       nextTick(() => window.scrollTo(0, 0));
+    if (import.meta.env.MODE === "rehearsal" && mc)
+      parent.postMessage({ stage: v.stage }, location.origin);
     sound.update(v);
     if (phone && (g.value !== v.stage || v.phase === "PREVIEW")) {
       nextTick(() => document.querySelector("article")?.scrollTo(0, 0));
@@ -482,6 +485,10 @@ function finish() {
     });
 }
 function openTV() {
+  if (import.meta.env.MODE === "rehearsal") {
+    parent.postMessage({ zoomTV: true }, location.origin);
+    return;
+  }
   window.open(
     location.origin.replace("127.0.0.1", "127.0.0.2") + "/tv#" + s.value.tv,
     "_blank",

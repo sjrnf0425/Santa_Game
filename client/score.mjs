@@ -41,7 +41,12 @@ function wav(name, b) {
         Math.round(31000 * Math.tanh(b[ch][i])),
         44 + i * 4 + ch * 2,
       );
-  writeFileSync("client/dist/" + name + ".wav", data);
+  writeFileSync(
+    (process.argv.includes("--preview") ? "preview/dist/" : "client/dist/") +
+      name +
+      ".wav",
+    data,
+  );
 }
 function note(buf, start, n, amp, len, pan = 0, kind = "bell", wrap = false) {
   const w = tau * hz(n);
@@ -370,4 +375,9 @@ const fx = stereo(size / rate);
 for (const [name, b] of clips)
   for (let c = 0; c < 2; c++) fx[c].set(b[c], Math.round(cues[name][0] * rate));
 wav("bells", fx);
-writeFileSync("client/dist/cues.json", JSON.stringify(cues));
+writeFileSync(
+  process.argv.includes("--preview")
+    ? "preview/dist/cues.json"
+    : "client/dist/cues.json",
+  JSON.stringify(cues),
+);

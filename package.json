@@ -7,6 +7,8 @@
     "shared"
   ],
   "scripts": {
+    "preview:build": "vite build client --mode rehearsal --outDir ../preview/dist --emptyOutDir && node client/score.mjs --preview",
+    "preview": "npm run preview:build && node preview/server.ts --open",
     "dev": "npm run build && node --watch server/index.ts",
     "build": "vite build client && node client/score.mjs && node --check server/index.ts",
     "start": "node server/index.ts",
