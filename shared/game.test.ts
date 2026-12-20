@@ -238,3 +238,43 @@ test.each([0, 1])("MC가 선공과 재투구를 결정 %i", (first) => {
   expect(s.throws[first]).toEqual([2]);
   expect(s.team).toBe(1 - first);
 });
+
+test("MC 카드 섞기: 정답과 첫 선택 고정, 남은 기회와 차례 유지", () => {
+  const s: any = {
+    ...fresh(),
+    stage: "MEMORY",
+    phase: "FLIP",
+    deck: Array.from({ length: 16 }, (_, i) => i % 8),
+    found: [0, 8],
+    open: [3],
+    turn: 1,
+    n: 4,
+    hintUsed: true,
+  };
+  const original = [...s.deck];
+  for (const who of [0, 1, "tv"])
+    expect(() => play(s, who, "shuffleCards", null)).toThrow();
+  play(s, "mc", "shuffleCards", null, 1, (n) => n - 1);
+  expect([...s.deck].sort()).toEqual([...original].sort());
+  for (let i = 0; i < 16; i++)
+    expect(s.deck[i] === original[i]).toBe([0, 8, 3].includes(i));
+  expect(s).toMatchObject({
+    phase: "FLIP",
+    turn: 1,
+    open: [3],
+    n: 4,
+    hintUsed: true,
+    shuffles: 1,
+  });
+  s.phase = "HINT";
+  s.deadline = 3000;
+  play(s, "mc", "shuffleCards", null, 2);
+  expect(s.deadline).toBe(3000);
+  s.phase = "MISS";
+  expect(() => play(s, "mc", "shuffleCards", null, 3)).toThrow();
+  s.phase = "FLIP";
+  s.deck = original;
+  s.open = [];
+  s.found = original.map((_, i) => i).filter((i) => i % 8 !== 7);
+  expect(() => play(s, "mc", "shuffleCards", null, 4)).toThrow();
+});

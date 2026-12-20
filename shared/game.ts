@@ -362,6 +362,39 @@ export function play(
         finish(sum(s.throws[0]) > sum(s.throws[1]));
       else shoot();
       break;
+    case "shuffleCards": {
+      check(
+        g === "MEMORY" && ["WAIT", "PREVIEW", "FLIP", "HINT"].includes(p),
+        "LOCKED",
+      );
+      const slots = s.deck
+        .map((_, i) => i)
+        .filter((i) => !s.found.includes(i) && !s.open.includes(i));
+      const original = slots.map((i) => s.deck[i]);
+      check(new Set(original).size > 1, "LOCKED");
+      // Try to move every image. With three cards, two are identical.
+      const target = slots.length === 3 ? 2 : slots.length;
+      let best = original,
+        moved = 0;
+      for (let attempt = 0; attempt < 16 && moved < target; attempt++) {
+        const candidate = shuffle([...original]);
+        const changes = candidate.filter((v, i) => v !== original[i]).length;
+        if (changes > moved) {
+          best = candidate;
+          moved = changes;
+        }
+      }
+      if (moved < target) {
+        // Group pairs, then shift by one pair so duplicates cannot stay put.
+        slots.sort((a, b) => s.deck[a] - s.deck[b]);
+        best = slots.map((_, i) => s.deck[slots[(i + 2) % slots.length]]);
+      }
+      slots.forEach((slot, i) => {
+        s.deck[slot] = best[i];
+      });
+      s.shuffles = (s.shuffles ?? 0) + 1;
+      break;
+    }
     case "hint":
       check(at("MEMORY", "FLIP") && !s.hintUsed, "LOCKED");
       s.hintUsed = true;
@@ -422,6 +455,7 @@ export function play(
         s.open = [];
         s.found = [];
         s.hintUsed = false;
+        s.shuffles = 0;
         s.turn = 0;
       } else if (at("MEMORY", "WAIT")) phase("PREVIEW", 10);
       else if (at("MEMORY", "DONE")) {

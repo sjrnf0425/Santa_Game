@@ -1147,3 +1147,24 @@ button.launch:disabled {
   font-size: min(3vw, 3.5vh);
   border: 3px solid #dba753;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cards button.shuffled {
+    animation: reshuffle 0.45s ease-out;
+  }
+  .cards button.shuffled:nth-child(even) {
+    animation-direction: reverse;
+  }
+  @keyframes reshuffle {
+    0%,
+    100% {
+      transform: none;
+    }
+    35% {
+      transform: translateX(16%) rotate(7deg) scale(0.8);
+    }
+    70% {
+      transform: translateX(-8%) rotate(-4deg) scale(0.94);
+    }
+  }
+}

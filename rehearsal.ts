@@ -422,6 +422,20 @@ try {
   await host("10초 미리보기");
   await fit(tv);
   const media = await tv.locator(".cards img").first().getAttribute("src");
+  for (const page of [tv, dad, mom]) {
+    assert.equal(await page.getByText("카드 섞기").count(), 0);
+  }
+  await host("카드 섞기");
+  await wait(500);
+  const order = (page) =>
+    page
+      .locator(".cards img")
+      .evaluateAll((imgs) => imgs.map((img) => img.getAttribute("src")));
+  const shuffled = await order(tv);
+  assert.equal(shuffled.length, 16);
+  assert(!shuffled[0].endsWith(media));
+  for (const page of [mc, dad, mom])
+    assert.deepEqual(await order(page), shuffled);
   await tv.setViewportSize({ width: 1920, height: 1080 });
   await fit(tv);
   await tick(10);
@@ -590,9 +604,11 @@ try {
   await capture(tv, "tv-finale");
   const dancers = tv.locator(".payout-stage img");
   assert.equal(await dancers.count(), 4);
-  assert(await dancers.evaluateAll((images) =>
-    images.every((img) => img.naturalWidth > 0 && img.src.endsWith(".gif")),
-  ));
+  assert(
+    await dancers.evaluateAll((images) =>
+      images.every((img) => img.naturalWidth > 0 && img.src.endsWith(".gif")),
+    ),
+  );
   assert.equal(await tv.locator(".party span").count(), 84);
   assert.equal(await dad.locator(".winner i").count(), 1);
   await fit(tv);

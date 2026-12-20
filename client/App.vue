@@ -1115,13 +1115,25 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             >
               {{ s.hintUsed ? "힌트 사용 완료" : "힌트 보기 · 3초" }}
             </button>
+            <button
+              v-if="mc && p !== 'DONE'"
+              :disabled="p === 'MISS' || s.found.length >= 14"
+              @click="cmd('shuffleCards')"
+            >
+              카드 섞기
+            </button>
             <p v-if="p === 'DONE' && s.found.length < 16">
               전체 카드 공개 · 찾지 못한 짝은 흐리게 표시됩니다.
             </p>
             <div class="cards">
               <button
                 v-for="(card, i) in s.cards"
-                :class="{ missed: p === 'DONE' && !s.found.includes(i) }"
+                :key="i + ':' + (s.shuffles || 0)"
+                :class="{
+                  missed: p === 'DONE' && !s.found.includes(i),
+                  shuffled:
+                    s.shuffles && !s.found.includes(i) && !s.open.includes(i),
+                }"
                 :disabled="!!card || p !== 'FLIP' || !mine"
                 @click="cmd('flip', i)"
               >

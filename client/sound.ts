@@ -39,6 +39,7 @@ export function cue(a: any, b: any): string | undefined {
   }
   if (b.stage === "SHOT" && b.n > a.n) return "points" + b.shots[a.turn].at(-1);
   if (b.stage === "MEMORY") {
+    if (b.shuffles > (a.shuffles ?? 0)) return "flip";
     if (b.found.length > a.found.length) return "match";
     if (p === "MISS" && changed) return "wrong";
     if (["PREVIEW", "HINT"].includes(p) && changed) return "hint";
