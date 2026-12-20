@@ -166,7 +166,8 @@ function draw(id, k) {
     .png()
     .toBuffer();
 }
-for (let i = 0; i < 5; i++) {
+// Only regenerate the raccoon. The four parent GIFs use separate illustrated cels.
+for (let i = 4; i < 5; i++) {
   const frames = await Promise.all(
     Array.from({ length: 16 }, (_, k) => draw(i, k)),
   );
