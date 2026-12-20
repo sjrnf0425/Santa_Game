@@ -55,9 +55,32 @@ try {
   tv = await page(1280, 720);
   dad = await page(320, 640);
   mom = await page(390, 800);
+  // Observe actual Web Audio buffer starts, including across an MC reload.
+  await mc.addInitScript(() => {
+    window.started = [];
+    const original = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      original.apply(this, args);
+      window.started.push(this.loop ? "music" : args[1]);
+    };
+  });
   await mc.goto(app.url);
   let created = mc.waitForResponse((r) => r.url().endsWith("/api/rooms"));
   await host("새 방 만들기");
+  await see(mc, "종소리 듣기");
+  const ranges = await (
+    await mc.request.get(new URL("/cues.json", app.url).href)
+  ).json();
+  const heard = async (name) =>
+    mc.evaluate(
+      (offset) => window.started.filter((x) => x === offset).length,
+      name === "music" ? "music" : ranges[name][0],
+    );
+  assert.equal(await heard("music"), 1);
+  await host("전체 음소거");
+  await host("소리 켜기");
+  await host("종소리 듣기");
+  assert.equal(await heard("gift"), 1);
   let path = "/api/rooms/" + (await (await created).json()).roomId;
   let api = new URL(path, app.url).href;
   let ip = await mc.locator("nav select").inputValue();
@@ -276,7 +299,10 @@ try {
     await next();
   }
   peers.forEach(({ c }) => c.disconnect());
-  console.log("quiz OK");
+  assert.equal(await heard("music"), 1);
+  for (const name of ["buzz", "gift", "jackpot", "wrong", "retry", "right"])
+    assert((await heard(name)) > 0, name);
+  console.log("quiz and audio OK");
   await host("연습 완료 · 기록 시작");
   for (let i = 0; i < 10; i++) {
     await host("2점");
@@ -414,7 +440,10 @@ try {
   assert.equal(await dad.locator(".winner i").count(), 1);
   await fit(tv);
   mc.once("dialog", (d) => d.accept());
+  assert.equal(await heard("finale"), 1);
+  assert.equal(await heard("music"), 1);
   await host("종료 및 사진 삭제");
+  assert.equal(await heard("finale"), 1);
   await see(mc, "삭제 완료");
   assert.equal(
     (await mc.request.get(new URL(media, app.url).href)).status(),

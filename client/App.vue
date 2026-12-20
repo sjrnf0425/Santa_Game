@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from "vue";
+import { useSound } from "./sound.ts";
+import { ref, computed, nextTick } from "vue";
 import { defineStore, storeToRefs } from "pinia";
 import { io } from "socket.io-client";
 const role = location.pathname.slice(1),
@@ -19,34 +20,21 @@ const names = ["아빠", "엄마"],
   money = (x) => x.toLocaleString("ko") + "원";
 const prizeText = (value) => (value === 0 ? "꽝" : money(value));
 const finale = computed(() => ["RESULT", "CLOSED"].includes(g.value));
-function fanfare() {
-  if (!mc || !audio || audio.state !== "running") return;
-  const start = audio.currentTime;
-  for (const [beat, hz, length] of [
-    [0, 392, 1],
-    [1, 392, 1],
-    [2, 392, 1],
-    [3, 523.25, 3],
-    [6, 659.25, 2],
-    [8, 784, 5],
-  ]) {
-    const time = start + beat * 0.13;
-    for (const octave of [1, 2]) {
-      const note = audio.createOscillator(),
-        gain = audio.createGain();
-      note.type = "triangle";
-      note.frequency.value = hz * octave;
-      gain.gain.setValueAtTime(0, time);
-      gain.gain.linearRampToValueAtTime(0.14 / octave, time + 0.018);
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        time + length * 0.13 + 0.19,
-      );
-      note.connect(gain).connect(audio.destination);
-      note.start(time);
-      note.stop(time + length * 0.13 + 0.2);
-    }
-  }
+const sound = useSound(mc);
+const { bg, fx, muted, status } = sound;
+function interact(event: Event) {
+  if (!mc) return;
+  sound.unlock();
+  const button = (event.target as HTMLElement).closest("button");
+  if (button && !button.disabled && !button.closest(".mixer"))
+    sound.play(button.textContent?.trim() === "취소" ? "cancel" : "tap");
+}
+async function audition() {
+  await sound.unlock();
+  if (!fx.value) fx.value = 67;
+  muted.value = false;
+  await nextTick();
+  sound.play("gift");
 }
 const titles = {
   SETUP: "산타의 금고를 열어라!",
@@ -123,8 +111,7 @@ const connected = ref(false),
   photoErrors = ref([]),
   testOK = ref(false);
 let delta = 0,
-  socket,
-  audio;
+  socket;
 setInterval(() => (now.value = Date.now() + delta), 100);
 const seconds = computed(() =>
   Math.max(
@@ -204,13 +191,7 @@ run(async () => {
       draft.value = null;
       error.value = "";
     }
-    if (v.phase === "OVERTIME" && p.value === "DISCUSS" && audio) {
-      let o = audio.createOscillator();
-      o.connect(audio.destination);
-      o.start();
-      o.stop(audio.currentTime + 0.3);
-    }
-    if (v.stage === "RESULT" && g.value === "PREDICT") fanfare();
+    sound.update(v);
     if (phone && (g.value !== v.stage || v.phase === "PREVIEW")) {
       nextTick(() => document.querySelector("article")?.scrollTo(0, 0));
     }
@@ -222,6 +203,7 @@ run(async () => {
     if (tv && v.phase === "LOADING" && !v.paused) nextTick(shown);
   });
   socket.on("disconnect", (reason) => {
+    sound.disconnect();
     connected.value = false;
     busy.value = false;
     if (reason === "io server disconnect")
@@ -287,8 +269,7 @@ async function cmd(action, payload = null) {
 const invite = (i) => api(path() + "/invites", { slot: i, ip: ip.value });
 async function advance() {
   let stage = g.value;
-  if (!audio && window.AudioContext) audio = new AudioContext();
-  audio?.resume();
+
   if ((await cmd("next")) && stage === "AVATAR")
     await run(async () => {
       await invite(0);
@@ -357,7 +338,11 @@ function openTV() {
 const total = (a) => a.reduce((x, y) => x + y, 0);
 </script>
 <template>
-  <main :class="{ phone, tv, mc, finale }">
+  <main
+    :class="{ phone, tv, mc, finale }"
+    @click.capture="interact"
+    @keydown.capture="sound.unlock()"
+  >
     <div v-if="finale" class="party" :key="g" aria-hidden="true">
       <span
         v-for="n in 84"
@@ -423,6 +408,43 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
           {{ s.paused ? "재개" : "일시정지" }}
         </button>
       </nav>
+      <div class="mixer" v-if="mc" role="group" aria-label="게임 소리">
+        <button :aria-pressed="muted" @click="muted = !muted">
+          {{ muted ? "소리 켜기" : "전체 음소거" }}
+        </button>
+        <label
+          >♫ 배경음악
+          <input
+            type="range"
+            min="0"
+            max="100"
+            v-model.number="bg"
+            aria-label="배경음악"
+          />{{ bg }}%</label
+        >
+        <label
+          >♬ 효과음
+          <input
+            type="range"
+            min="0"
+            max="100"
+            v-model.number="fx"
+            aria-label="효과음"
+            @change="sound.play('ready')"
+          />{{ fx }}%</label
+        >
+        <button @click="audition">
+          {{
+            status === "재생 중"
+              ? "종소리 듣기"
+              : status === "준비 중"
+                ? "소리 준비 중"
+                : status === "다시 시도"
+                  ? "소리 다시 시도"
+                  : "소리 시작"
+          }}
+        </button>
+      </div>
       <article :class="{ memory: g === 'MEMORY' }">
         <div class="eyebrow" v-if="!phone">✦　CHRISTMAS　 /　2026　 ✦</div>
         <h1 class="holiday">

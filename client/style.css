@@ -584,3 +584,37 @@ article {
 .phone .memory .cards {
   width: min(100%, max(258px, calc(100dvh - 310px)));
 }
+
+.mixer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 20px;
+  margin: 8px auto 0;
+  padding: 4px 8px;
+  background: #093b34;
+  color: #ffedc2;
+  border-radius: 14px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.mixer label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mixer input {
+  padding: 0;
+  accent-color: #ffd473;
+  width: 118px;
+  cursor: pointer;
+}
+.mixer button {
+  font-size: 15px;
+  padding: 7px 13px;
+  background: #206957;
+}
+.mixer button[aria-pressed="true"] {
+  background: #ac3533;
+}

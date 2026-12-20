@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "dev": "npm run build && node --watch server/index.ts",
-    "build": "vite build client && node --check server/index.ts",
+    "build": "vite build client && node client/score.mjs && node --check server/index.ts",
     "start": "node server/index.ts",
     "test": "vitest run",
     "test:e2e": "node rehearsal.ts"
