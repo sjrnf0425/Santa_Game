@@ -1274,7 +1274,10 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               </figure>
               <div class="vault-dance">
                 <img src="/finale/4.gif" alt="눈물을 흘리며 웃는 산타 너구리" />
-                <img src="/intro/vault.png" alt="금고" />
+                <img
+                  src="/finale/cash.gif"
+                  alt="문이 열리며 현금이 쏟아지는 금고"
+                />
               </div>
             </div>
             <div class="jackpot-total">

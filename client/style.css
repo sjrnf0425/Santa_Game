@@ -1134,8 +1134,8 @@ button.launch:disabled {
   z-index: 1;
 }
 .vault-dance img:last-child {
-  width: min(20vw, 24vh);
-  margin-top: -1.5vh;
+  width: min(31vw, 40vh);
+  margin-top: max(-1.3vw, -1.7vh);
 }
 .jackpot-total {
   background: #10483e;
