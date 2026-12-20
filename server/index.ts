@@ -305,11 +305,9 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     // Reopening a consumed URL is safe only with the current MC cookie.
     if (isMC(r)) return res.json({});
     if (!local(r) || r.hostname !== "127.0.0.1")
-      return res
-        .status(403)
-        .json({
-          error: "진행석은 서버 노트북의 터미널 주소에서만 열 수 있어요.",
-        });
+      return res.status(403).json({
+        error: "진행석은 서버 노트북의 터미널 주소에서만 열 수 있어요.",
+      });
     if (!login || r.body?.token !== login)
       return res
         .status(401)
@@ -357,12 +355,10 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
   });
   app.post("/api/tv", (r, res) => {
     if (!local(r) || r.body?.key !== tv)
-      return res
-        .status(401)
-        .json({
-          error:
-            "TV 연결이 만료됐어요. MC 진행석에서 TV 열기를 다시 눌러 주세요.",
-        });
+      return res.status(401).json({
+        error:
+          "TV 연결이 만료됐어요. MC 진행석에서 TV 열기를 다시 눌러 주세요.",
+      });
     res.cookie("screen", tv, {
       httpOnly: true,
       sameSite: "strict",
@@ -409,6 +405,16 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
   app.use("/api/rooms/:id", (r, res, next) =>
     s?.id === r.params.id ? next() : res.sendStatus(409),
   );
+  // This route sits behind the loopback MC session and room guards.
+  app.get("/api/rooms/:id/choices", (r, res) => {
+    if (
+      s.answers.length !== 7 ||
+      ["RESULT", "CLOSED"].includes(s.stage) ||
+      (s.stage === "PREDICT" && s.phase === "DONE")
+    )
+      return res.sendStatus(409);
+    res.json({ answers: s.answers });
+  });
   app.post("/api/rooms/:id/invites", async (r, res) => {
     const { slot: i, ip } = r.body;
     check(

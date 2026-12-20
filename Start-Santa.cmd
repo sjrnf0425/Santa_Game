@@ -7,10 +7,12 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "node_modules\socket.io\package.json" (
+if not exist "node_modules\socket.io\package.json" goto install
+if exist "node_modules\@fontsource\noto-sans-kr\400.css" goto build
+:install
   call npm.cmd ci
   if errorlevel 1 goto failed
-)
+:build
 call npm.cmd run build
 if errorlevel 1 goto failed
 call npm.cmd start

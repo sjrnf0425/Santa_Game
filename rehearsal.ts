@@ -71,7 +71,7 @@ try {
   let created = mc.waitForResponse((r) => r.url().endsWith("/api/rooms"));
   await mc.goto(app.url);
   await see(mc, "게임 준비");
-  const roomId=(await (await created).json()).roomId;
+  const roomId = (await (await created).json()).roomId;
   // A browser with a live MC session may revisit the terminal link.
   await mc.goto("about:blank");
   await mc.goto(app.url);
@@ -122,7 +122,21 @@ try {
     .all()
     .then((a) => a.filter((_, i) => i % 2 === 0).slice(0, 7)))
     await q.click();
-  await host("7답 잠금 · 수정 불가");
+  await host("정답 7개 저장");
+  const editButton = () => host("딸의 정답 수정");
+  const choice = (row, column) =>
+    mc.locator(".answer-row").nth(row).locator("button").nth(column);
+  await editButton();
+  await choice(0, 1).click();
+  await host("취소");
+  await editButton();
+  assert.equal(await choice(0, 0).getAttribute("aria-pressed"), "true");
+  await choice(0, 1).click();
+  await host("변경 저장");
+  await editButton();
+  assert.equal(await choice(0, 1).getAttribute("aria-pressed"), "true");
+  await host("취소");
+  console.log("private answer save and cancel OK");
   let files = [];
   for (let i = 0; i < 20; i++)
     files.push({
@@ -255,7 +269,27 @@ try {
       400,
     );
   }
-  console.log("pair OK");
+  for (const page of [mc, tv, dad, mom]) {
+    const font = await page.evaluate(async () => {
+      const loaded = await document.fonts.load(
+        '400 20px "Noto Sans KR"',
+        "가족 게임",
+      );
+      await document.fonts.ready;
+      const el = document.querySelector("h1");
+      return [
+        loaded.length,
+        getComputedStyle(el).fontFamily,
+        getComputedStyle(el).fontWeight,
+      ];
+    });
+    assert(
+      font[0] > 0 && font[1].includes("Noto Sans KR") && font[2] === "400",
+    );
+    if (page !== mc)
+      assert.equal((await page.request.get(api + "/choices")).status(), 403);
+  }
+  console.log("pair, restricted answers and Korean font OK");
   const peers = await Promise.all(
     [dad, mom].map(async (page, i) => {
       const { value } = (await page.context().cookies()).find(
@@ -429,7 +463,12 @@ try {
         await dad.locator(".cards img").first().getAttribute("src"),
         card,
       );
+      await see(mc,"아빠 ●")
+      await see(mc,"엄마 ●")
+      await see(mc,"TV 열기 ✓")
       await host("재개");
+      await see(mc,"카드를 고르세요")
+      await mc.locator(".alert").waitFor({state:"hidden"})
     }
     await b.locator(".cards button").nth(i).locator(".revealed").waitFor();
     await b
@@ -487,10 +526,22 @@ try {
   }
   await next();
   for (let i = 0; i < 7; i++) {
-    if (!i) await tick(30);
+    if (!i) {
+      await tick(30);
+      await editButton();
+      assert.equal(await choice(0, 1).getAttribute("aria-pressed"), "true");
+      await host("취소");
+    }
+    if (i === 1) {
+      await editButton();
+      assert(await choice(0, 0).isDisabled());
+      await choice(1, 1).click();
+      await host("변경 저장");
+    }
     let a = i % 2 ? mom : dad;
-    await a.getByRole("button", { name: /^A ·/ }).click();
+    await a.getByRole("button", { name: i < 2 ? /^B ·/ : /^A ·/ }).click();
     await click(a, "확정");
+    if (i < 2) await see(tv, "딸 B · 부모님 B · 일치");
     await next();
   }
   await see(tv, misses ? "505,000원" : "525,000원");

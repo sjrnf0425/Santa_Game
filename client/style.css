@@ -1,5 +1,6 @@
 * {
   box-sizing: border-box;
+  font-synthesis: none;
 }
 body {
   margin: 0;
@@ -8,7 +9,8 @@ body {
   background-image: radial-gradient(#fff3 1px, transparent 2px);
   background-size: 42px 42px;
   font:
-    600 18px/1.45 "Malgun Gothic",
+    400 18px/1.45 "Noto Sans KR",
+    "Malgun Gothic",
     sans-serif;
   text-align: center;
 }
@@ -32,6 +34,17 @@ section {
 }
 h1,
 h2,
+h3,
+strong,
+b,
+summary,
+button,
+input,
+select {
+  font-weight: 400;
+}
+h1,
+h2,
 p {
   margin: 0.4em auto;
 }
@@ -44,7 +57,7 @@ strong {
   color: #ad3330;
 }
 p {
-  font-weight: 500;
+  font-weight: 400;
 }
 button,
 select,
@@ -89,7 +102,7 @@ button.red:disabled {
   background: #8f9187;
 }
 .eyebrow {
-  font: bold 0.78em monospace;
+  font-size: 0.78em;
   color: #a8322c;
   letter-spacing: 0.15em;
 }
@@ -476,7 +489,7 @@ article {
   box-shadow:
     inset 0 0 0 3px #115140,
     inset 0 0 0 4px #edcb7e99;
-  font-weight: 800;
+  font-weight: 400;
 }
 .card-back::before,
 .card-back::after {
@@ -627,7 +640,7 @@ button.launch:enabled:hover {
   min-width: 6.2em;
   margin: 0;
   padding: 0.36em 1.1em 0.44em;
-  font-weight: 900;
+  font-weight: 400;
   line-height: 1.1;
   letter-spacing: 0.04em;
   background: linear-gradient(#e84438, #b61321);
@@ -836,11 +849,58 @@ button.launch:disabled {
 }
 .title-wait {
   font-size: 2.05cqw;
-  font-weight: 800;
+  font-weight: 400;
   color: #16493f;
   letter-spacing: 0.03em;
 }
 .title-wait span {
   color: #c58812;
   margin: 0 0.55em;
+}
+
+.answer-editor {
+  width: min(820px, 95vw);
+  max-height: 90dvh;
+  color: #103f36;
+  background: #fffcf5;
+  padding: 20px;
+  border: 0;
+  border-top: 6px solid #e9bb69;
+  border-radius: 20px;
+  font: inherit;
+}
+.answer-editor::backdrop {
+  background: #062a24b8;
+}
+.answer-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 78px 1fr 1fr;
+  gap: 4px;
+}
+.answer-row button {
+  padding: 10px 6px;
+  background: #e4eee9;
+  color: #10483e;
+  box-shadow: none;
+  border: 2px solid transparent;
+}
+.answer-row button:enabled:hover {
+  border-color: #105345;
+}
+.answer-row button[aria-pressed="true"] {
+  background: #105345;
+  color: white;
+}
+.answer-row button[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+.answer-row button:disabled {
+  opacity: 0.66;
+}
+.answer-editor footer {
+  padding-top: 12px;
+}
+.answer-editor [role="alert"] {
+  color: #ac3533;
 }

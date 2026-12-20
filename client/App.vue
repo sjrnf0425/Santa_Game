@@ -116,6 +116,53 @@ const connected = ref(false),
   uploading = ref(false),
   photoErrors = ref([]),
   booting = ref(false);
+const editor = ref<HTMLDialogElement | null>(null);
+const revised = ref<string[]>([]);
+const previous = ref("");
+const editError = ref("");
+const canEdit = computed(
+  () =>
+    mc &&
+    s.value.locked &&
+    !["RESULT", "CLOSED"].includes(g.value) &&
+    !(g.value === "PREDICT" && p.value === "DONE"),
+);
+const revealed = computed(() =>
+  g.value === "PREDICT" ? s.value.n + Number(p.value === "RESULT") : 0,
+);
+function clearEditor() {
+  revised.value = [];
+  previous.value = "";
+  editError.value = "";
+}
+async function editChoices() {
+  const id = s.value.id;
+  await run(async () => {
+    const response = await fetch(path() + "/choices", { cache: "no-store" });
+    if (!response.ok)
+      throw Error("정답을 불러오지 못했습니다. 진행석 연결 상태를 확인하세요.");
+    const data = await response.json();
+    if (!connected.value || !canEdit.value || id !== s.value.id) return;
+    revised.value = data.answers;
+    previous.value = data.answers.join("");
+    editError.value = "";
+    editor.value?.showModal();
+  });
+}
+async function saveChoices() {
+  const saved = await cmd("reviseAnswers", {
+    answers: revised.value,
+    previous: previous.value,
+  });
+  if (saved) {
+    editor.value?.close();
+    sound.play("lock");
+  } else {
+    editError.value =
+      "문항 진행 상태나 연결이 바뀌었습니다. 닫고 다시 열어 확인하세요.";
+    error.value = "";
+  }
+}
 const prepared = computed(
   () =>
     s.value.locked &&
@@ -274,6 +321,14 @@ run(async () => {
     }
     delta = v.now - Date.now();
     now.value = v.now;
+    if (
+      editor.value?.open &&
+      (v.id !== s.value.id ||
+        v.stage === "RESULT" ||
+        v.stage === "CLOSED" ||
+        (v.stage === "PREDICT" && v.phase === "DONE"))
+    )
+      editor.value.close();
     s.value = v;
     connected.value = true;
     ip.value ||= v.lan;
@@ -282,6 +337,7 @@ run(async () => {
   });
   socket.on("disconnect", (reason) => {
     acknowledged = "";
+    editor.value?.close();
     sound.disconnect();
     connected.value = false;
     busy.value = false;
@@ -479,10 +535,50 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
           ><strong>{{ money(s.payoutBySeat[me]) }}</strong>
         </div>
       </header>
+      <dialog
+        v-if="mc"
+        class="answer-editor"
+        ref="editor"
+        @close="clearEditor"
+        aria-labelledby="editor-title"
+      >
+        <h2 id="editor-title">딸의 선택 예측 · 정답 수정</h2>
+        <p>MC 화면에서만 보입니다. 공개된 문항은 수정할 수 없습니다.</p>
+        <div class="answer-row" v-for="(q, j) in questions" :key="j">
+          <span>{{ j + 1 }}{{ j < revealed ? " · 공개" : "" }}</span>
+          <button
+            v-for="(item, i) in q"
+            :key="i"
+            :disabled="busy || j < revealed"
+            :aria-pressed="revised[j] === 'AB'[i]"
+            @click="revised[j] = 'AB'[i]"
+          >
+            {{ "AB"[i] }} · {{ item }}
+          </button>
+        </div>
+        <p v-if="editError" role="alert">{{ editError }}</p>
+        <footer>
+          <button @click="editor?.close()" :disabled="busy">취소</button>
+          <button
+            class="red"
+            :disabled="busy || !connected || revised.join('') === previous"
+            @click="saveChoices"
+          >
+            변경 저장
+          </button>
+        </footer>
+      </dialog>
       <nav v-if="mc">
         <b>MC · {{ s.mode === "daughter" ? "딸 모드" : "진행석" }}</b>
         <button v-if="g !== 'SETUP'" @click="openTV">
           TV 열기 {{ s.online[2] ? "✓" : "" }}
+        </button>
+        <button
+          v-if="canEdit"
+          @click="editChoices"
+          :disabled="busy || !connected"
+        >
+          딸의 정답 수정
         </button>
         <select v-model="ip">
           <option v-for="addr in s.ips">{{ addr }}</option>
@@ -622,7 +718,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                 <h1>게임 준비</h1>
                 <p>
                   사진 {{ Object.keys(s.files).length }}장 ·
-                  {{ s.locked ? "7답 잠금 완료" : "7답 입력 대기" }}
+                  {{ s.locked ? "정답 7개 저장 완료" : "7답 입력 대기" }}
                 </p>
               </div>
               <div class="setup-actions">
@@ -639,18 +735,14 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             <p class="setup-guide">
               {{
                 !prepared
-                  ? "인물 사진 12장과 기억력 사진 8장을 등록하고 딸의 답변을 잠가 주세요."
+                  ? "인물 사진 12장과 기억력 사진 8장을 등록하고 딸의 답변을 저장해 주세요."
                   : s.titleReady
                     ? "TV 타이틀 표시 완료 · 확장 화면을 확인하고 시작을 누르세요."
                     : "TV 열기를 눌러 공개 창을 TV로 옮겨 주세요."
               }}
             </p>
-            <details>
-              <summary>
-                {{
-                  s.locked ? "✓ 딸의 7답 잠금 완료" : "딸 전용 · 결승 답변 준비"
-                }}
-              </summary>
+            <details v-if="!s.locked">
+              <summary>딸 전용 · 결승 답변 준비</summary>
               <template v-if="!s.locked"
                 ><div v-for="(q, j) in questions">
                   <button
@@ -666,7 +758,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                   :disabled="!questions.every((_, i) => answers[i])"
                   @click="cmd('lock', answers)"
                 >
-                  7답 잠금 · 수정 불가
+                  정답 7개 저장
                 </button></template
               >
             </details>

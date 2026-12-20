@@ -139,6 +139,28 @@ export function play(
     s.ready[actor] = true;
     return;
   }
+  if (action === "reviseAnswers") {
+    check(host, "FORBIDDEN");
+    check(
+      s.answers.length === 7 &&
+        !["RESULT", "CLOSED"].includes(g) &&
+        !at("PREDICT", "DONE"),
+      "LOCKED",
+    );
+    check(
+      Array.isArray(x?.answers) &&
+        x.answers.length === 7 &&
+        Array.from(x.answers).every((a) => a === "A" || a === "B"),
+    );
+    check(x.previous === s.answers.join(""), "STALE");
+    const revealed = g === "PREDICT" ? n + Number(p === "RESULT") : 0;
+    check(
+      s.answers.slice(0, revealed).every((a, i) => x.answers[i] === a),
+      "LOCKED",
+    );
+    s.answers = [...x.answers];
+    return;
+  }
   check(!s.paused, "PAUSED");
   if (action === "tick") {
     check(actor === "clock" && s.deadline !== null && now >= s.deadline);

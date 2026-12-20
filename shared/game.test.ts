@@ -170,3 +170,30 @@ test("준비 단계는 명시적인 MC 시작 명령만 허용", () => {
   expect(room.stage).toBe("AVATAR");
   expect(() => play(room, "mc", "start", null)).toThrow();
 });
+
+test("MC만 미공개 정답을 수정하며 이미 공개된 결과와 점수는 보존", () => {
+  const s = {
+    ...fresh(),
+    stage: "PREDICT",
+    phase: "DISCUSS",
+    answers: Array(7).fill("A"),
+    hits: 0,
+    turn: 0,
+  };
+  const change = (actor, choices, previous = "AAAAAAA") =>
+    play(s, actor, "reviseAnswers", { answers: choices.split(""), previous });
+  for (const a of ["tv", 0, 1])
+    expect(() => change(a, "BBBBBBB")).toThrow("FORBIDDEN");
+  expect(() => change("mc", "XAAAAAA")).toThrow();
+  play(s, 0, "predict", "A");
+  expect(() => change("mc", "BAAAAAA")).toThrow("LOCKED");
+  const result = s.result;
+  change("mc", "ABAAAAA");
+  expect(s.hits).toBe(1);
+  expect(s.result).toBe(result);
+  expect(() => change("mc", "AAAAAAA")).toThrow("STALE");
+  play(s, "mc", "next", null);
+  play(s, 1, "predict", "B");
+  expect(s.hits).toBe(2);
+  expect(() => change("mc", "AAAAAAA", "ABAAAAA")).toThrow("LOCKED");
+});
