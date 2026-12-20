@@ -425,8 +425,30 @@ try {
   for (const page of [tv, dad, mom]) {
     assert.equal(await page.getByText("카드 섞기").count(), 0);
   }
-  await host("카드 섞기");
-  await wait(500);
+  const shuffleCards = async () => {
+    const screens = [mc, tv, dad, mom];
+    await host("카드 섞기");
+    await Promise.all(
+      screens.map((page) =>
+        page.waitForFunction(() => {
+          const cards = [...document.querySelectorAll(".cards button.moving")];
+          if (cards.length !== 16) return false;
+          const boxes = cards.map((el) => el.getBoundingClientRect());
+          return boxes.every(
+            (b) =>
+              Math.abs(b.left - boxes[0].left) < 2 &&
+              Math.abs(b.top - boxes[0].top) < 2,
+          );
+        }),
+      ),
+    );
+    await Promise.all(
+      screens.map((page) =>
+        page.locator('.cards[aria-busy="false"]').waitFor(),
+      ),
+    );
+  };
+  await shuffleCards();
   const order = (page) =>
     page
       .locator(".cards img")
@@ -441,6 +463,11 @@ try {
   await tick(10);
   await wait(300);
   await see(tv, "16 / 16");
+  assert.deepEqual(await order(mc), shuffled);
+  await shuffleCards();
+  assert.notDeepEqual(await order(mc), shuffled);
+  assert.equal((await order(mc)).length, 16);
+  for (const page of [tv, dad, mom]) assert.deepEqual(await order(page), []);
   for (let attempt = 0; attempt < (misses ? 16 : 8); attempt++) {
     const i = misses && attempt > 0 ? Math.max(1, attempt - 8) : attempt;
     let [a, b] = attempt % 2 ? [mom, dad] : [dad, mom];

@@ -53,6 +53,7 @@ function view(actor) {
   if (s.stage === "BOX" && s.phase === "DONE") v.boxes = prizes;
   if (s.stage === "MEMORY")
     v.cards = deck.map((k, i) =>
+      actor === "mc" ||
       ["PREVIEW", "HINT", "DONE"].includes(s.phase) ||
       s.open.includes(i) ||
       s.found.includes(i)

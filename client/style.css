@@ -1148,23 +1148,28 @@ button.launch:disabled {
   border: 3px solid #dba753;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .cards button.shuffled {
-    animation: reshuffle 0.45s ease-out;
-  }
-  .cards button.shuffled:nth-child(even) {
-    animation-direction: reverse;
-  }
-  @keyframes reshuffle {
-    0%,
-    100% {
-      transform: none;
-    }
-    35% {
-      transform: translateX(16%) rotate(7deg) scale(0.8);
-    }
-    70% {
-      transform: translateX(-8%) rotate(-4deg) scale(0.94);
-    }
-  }
+.cards {
+  position: relative;
+}
+.cards button.moving {
+  z-index: 2;
+}
+.cards .card-index {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  background: #103f36ed;
+  color: white;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.cards .picked .card-front {
+  border: 4px solid #ffbf17;
+}
+.cards .matched .card-front {
+  border: 4px solid #218155;
+}
+.cards .matched img {
+  opacity: 0.55;
 }

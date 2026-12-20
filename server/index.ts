@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     if (s.stage === "BOX" && s.phase === "DONE") v.boxes = prizes.slice();
     if (s.stage === "MEMORY")
       v.cards = deck.map((k, i) =>
+        a === "mc" ||
         ["PREVIEW", "HINT", "DONE"].includes(s.phase) ||
         s.open.includes(i) ||
         s.found.includes(i)
@@ -377,11 +378,13 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     if (a === -1 || !s) return res.sendStatus(403);
     let v = view(a),
       id = r.params.id;
-    if (!(
-      v.image === id ||
-      v.cards?.includes(id) ||
-      Object.values(v.files || {}).some((f) => f.id === id)
-    ))
+    if (
+      !(
+        v.image === id ||
+        v.cards?.includes(id) ||
+        Object.values(v.files || {}).some((f) => f.id === id)
+      )
+    )
       return res.sendStatus(403);
     res.sendFile(resolve(dir, s.id, id + ".webp"));
   });

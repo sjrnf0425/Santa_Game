@@ -119,6 +119,45 @@ const label = {
   RECORD: "투구 기록",
   WAIT: "준비 중",
 };
+const grid = ref<HTMLElement | null>(null);
+const gathering = ref<string[] | null>(null);
+const shuffling = ref(false);
+async function animateShuffle(state) {
+  const board = grid.value;
+  if (
+    !board ||
+    shuffling.value ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  gathering.value = s.value.cards;
+  shuffling.value = true;
+  const moving = [...board.querySelectorAll("button")].flatMap((el, i) => {
+    if (state.found.includes(i) || state.open.includes(i)) return [];
+    const x = (board.clientWidth - el.offsetWidth) / 2 - el.offsetLeft;
+    const y = (board.clientHeight - el.offsetHeight) / 2 - el.offsetTop;
+    return [{ el, center: "translate(" + x + "px," + y + "px)" }];
+  });
+  const stack = moving.map(({ el, center }) =>
+    el.animate([{ transform: "none" }, { transform: center }], {
+      duration: 390,
+      easing: "ease-in-out",
+      fill: "forwards",
+    }),
+  );
+  try {
+    await Promise.all(stack.map((a) => a.finished));
+    gathering.value = null;
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    for (const a of stack) a.reverse();
+    await Promise.all(stack.map((a) => a.finished));
+  } finally {
+    for (const a of stack) a.cancel();
+    gathering.value = null;
+    shuffling.value = false;
+  }
+}
 const connected = ref(false),
   busy = ref(false),
   error = ref(""),
@@ -334,6 +373,14 @@ run(async () => {
       nextTick(() => window.scrollTo(0, 0));
     if (import.meta.env.MODE === "rehearsal" && mc)
       parent.postMessage({ stage: v.stage }, location.origin);
+    if (
+      v.stage === "MEMORY" &&
+      g.value === "MEMORY" &&
+      v.id === s.value.id &&
+      v.roundId === s.value.roundId &&
+      v.shuffles > (s.value.shuffles ?? 0)
+    )
+      void animateShuffle(v);
     sound.update(v);
     if (phone && (g.value !== v.stage || v.phase === "PREVIEW")) {
       nextTick(() => document.querySelector("article")?.scrollTo(0, 0));
@@ -1110,14 +1157,14 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             </div>
             <button
               v-if="mc && p !== 'DONE'"
-              :disabled="s.hintUsed || p !== 'FLIP'"
+              :disabled="shuffling || s.hintUsed || p !== 'FLIP'"
               @click="cmd('hint')"
             >
               {{ s.hintUsed ? "힌트 사용 완료" : "힌트 보기 · 3초" }}
             </button>
             <button
               v-if="mc && p !== 'DONE'"
-              :disabled="p === 'MISS' || s.found.length >= 14"
+              :disabled="shuffling || p === 'MISS' || s.found.length >= 14"
               @click="cmd('shuffleCards')"
             >
               카드 섞기
@@ -1125,16 +1172,18 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             <p v-if="p === 'DONE' && s.found.length < 16">
               전체 카드 공개 · 찾지 못한 짝은 흐리게 표시됩니다.
             </p>
-            <div class="cards">
+            <div class="cards" ref="grid" :aria-busy="shuffling">
               <button
-                v-for="(card, i) in s.cards"
-                :key="i + ':' + (s.shuffles || 0)"
+                v-for="(card, i) in gathering ?? s.cards"
+                :key="i"
                 :class="{
                   missed: p === 'DONE' && !s.found.includes(i),
-                  shuffled:
-                    s.shuffles && !s.found.includes(i) && !s.open.includes(i),
+                  moving:
+                    shuffling && !s.found.includes(i) && !s.open.includes(i),
+                  matched: mc && s.found.includes(i),
+                  picked: mc && s.open.includes(i),
                 }"
-                :disabled="!!card || p !== 'FLIP' || !mine"
+                :disabled="shuffling || !!card || p !== 'FLIP' || !mine"
                 @click="cmd('flip', i)"
               >
                 <span class="turn-card" :class="{ revealed: !!card }">
@@ -1146,10 +1195,14 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                         :src="'/api/media/' + card"
                         :alt="i + 1 + '번 사진'"
                     /></Transition>
+                    <small v-if="mc" class="card-index"
+                      >{{ s.found.includes(i) ? "✓ " : "" }}{{ i + 1 }}</small
+                    >
                   </span>
                 </span>
-              </button></div
-          ></template>
+              </button>
+            </div></template
+          >
           <template v-if="g === 'MIND' && !teamResult">
             <button v-if="mc && p === 'WAIT'" @click="cmd('switch')">
               {{ s.mode === "daughter" ? "진행석 복귀" : "딸 모드 전환" }}
