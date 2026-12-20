@@ -19,10 +19,7 @@ const names = ["아빠", "엄마"],
   animals = ["곰", "토끼", "고양이", "펭귄"],
   money = (x) => x.toLocaleString("ko") + "원";
 const prizeText = (value) => (value === 0 ? "꽝" : money(value));
-const returning = ref(false);
-const finale = computed(
-  () => !returning.value && ["RESULT", "CLOSED"].includes(g.value),
-);
+const finale = computed(() => ["RESULT", "CLOSED"].includes(g.value));
 const sound = useSound(mc);
 const { bg, fx, muted, status } = sound;
 function interact(event: Event) {
@@ -118,7 +115,49 @@ const connected = ref(false),
   crop = ref("centre"),
   uploading = ref(false),
   photoErrors = ref([]),
-  testOK = ref(false);
+  booting = ref(false);
+const prepared = computed(
+  () =>
+    s.value.locked &&
+    Object.keys(s.value.files || {}).length === 20 &&
+    !uploading.value,
+);
+async function newRoom() {
+  if (booting.value) return;
+  booting.value = true;
+  try {
+    await run(() => api("/api/rooms"));
+  } finally {
+    booting.value = false;
+  }
+}
+const titleBoard = ref<HTMLElement | null>(null);
+let acknowledged = "";
+async function showTitle(id: string) {
+  await nextTick();
+  const panel = titleBoard.value;
+  if (!panel || acknowledged === id) return;
+  try {
+    await Promise.all(
+      Array.from(panel.querySelectorAll("img"), (img) => img.decode()),
+    );
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    if (
+      panel === titleBoard.value &&
+      connected.value &&
+      g.value === "SETUP" &&
+      id === s.value.id
+    ) {
+      acknowledged = id;
+      socket.emit("title.shown", id);
+    }
+  } catch {
+    if (panel === titleBoard.value)
+      error.value = "타이틀을 불러오지 못했습니다. TV 창을 새로고침하세요.";
+  }
+}
 let delta = 0,
   socket;
 setInterval(() => (now.value = Date.now() + delta), 100);
@@ -189,8 +228,11 @@ run(async () => {
   if (tv) await api("/api/tv", { key: sessionStorage.tv });
   socket = io({ auth: { role, key: tv ? sessionStorage.tv : null } });
   socket.on("snapshot", (v) => {
-    if (!v.cleaned) returning.value = false;
-    else if (mc && !s.value.id && v.stage === "CLOSED") returning.value = true;
+    if (mc && !s.value.id && (!v.id || v.cleaned)) {
+      connected.value = true;
+      newRoom();
+      return;
+    }
     if (
       v.phase !== s.value.phase ||
       v.n !== s.value.n ||
@@ -217,9 +259,11 @@ run(async () => {
     s.value = v;
     connected.value = true;
     ip.value ||= v.lan;
+    if (tv && v.stage === "SETUP") showTitle(v.id);
     if (tv && v.phase === "LOADING" && !v.paused) nextTick(shown);
   });
   socket.on("disconnect", (reason) => {
+    acknowledged = "";
     sound.disconnect();
     connected.value = false;
     busy.value = false;
@@ -382,37 +426,12 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
       ></span>
     </div>
     <div v-if="error" class="error" @click="error = ''">{{ error }}</div>
-    <section
-      v-if="returning || (!s.id && !phone) || (tv && g === 'SETUP')"
-      class="cover"
-    >
-      <h1><img src="/title.png" :alt="titleText" /></h1>
-      <button v-if="returning" class="last-result" @click="returning = false">
-        지난 결과 보기
+    <section v-if="!s.id" class="hero">
+      {{ mc && connected ? "진행석 준비 중" : "연결 대기 중" }}
+      <button v-if="mc && connected && !booting && error" @click="newRoom">
+        다시 준비
       </button>
-      <div class="cover-actions">
-        <button
-          v-if="mc && connected"
-          class="launch"
-          @click="run(() => api('/api/rooms'))"
-        >
-          시작
-        </button>
-        <span v-else-if="tv && connected" class="launch public-start"
-          >시작</span
-        >
-        <div class="cover-label">
-          {{
-            !connected
-              ? "연결 대기 중"
-              : tv
-                ? "TV 공개 화면 · MC 준비 중"
-                : "MC 진행석 · 새 방 만들기"
-          }}
-        </div>
-      </div>
     </section>
-    <section v-else-if="!s.id" class="hero">연결 대기 중</section>
     <template v-else>
       <header v-if="phone">
         <i :class="'a' + s.seats[me]" />
@@ -424,7 +443,9 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
       </header>
       <nav v-if="mc">
         <b>MC · {{ s.mode === "daughter" ? "딸 모드" : "진행석" }}</b>
-        <button @click="openTV">TV 열기 {{ s.online[2] ? "✓" : "" }}</button>
+        <button v-if="g !== 'SETUP'" @click="openTV">
+          TV 열기 {{ s.online[2] ? "✓" : "" }}
+        </button>
         <select v-model="ip">
           <option v-for="addr in s.ips">{{ addr }}</option>
         </select>
@@ -484,6 +505,31 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
         </button>
       </div>
       <article :class="{ memory: g === 'MEMORY', entrance: g === 'AVATAR' }">
+        <div ref="titleBoard" v-if="tv && g === 'SETUP'" class="title-board">
+          <h1>
+            <img class="game-logo" src="/intro/logo.png" :alt="titleText" />
+          </h1>
+          <div class="title-cast">
+            <img
+              class="guardian"
+              src="/intro/raccoon.png"
+              alt="금고를 지키는 산타 너구리"
+            />
+            <img class="vault" src="/intro/vault.png" alt="금고" />
+            <img
+              v-for="(animal, i) in ['bear', 'rabbit', 'cat', 'penguin']"
+              :key="animal"
+              :class="['guest', animal]"
+              :style="{ '--delay': i * -0.19 + 's' }"
+              :src="'/intro/' + animal + '.png'"
+              :alt="animals[i]"
+            />
+          </div>
+          <div class="title-wait">
+            <span aria-hidden="true">✦</span> MC의 시작을 기다리고 있어요
+            <span aria-hidden="true">✦</span>
+          </div>
+        </div>
         <template v-if="g !== 'SETUP'">
           <div class="eyebrow" v-if="!phone">✦　CHRISTMAS　 /　2026　 ✦</div>
           <h1 class="holiday">
@@ -533,32 +579,34 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
         </button>
         <fieldset :disabled="!connected || busy || s.paused">
           <template v-if="g === 'SETUP' && mc">
-            <div class="prep">
-              <h1><img src="/title.png" :alt="titleText" /></h1>
-              <div class="launch-controls">
-                <b>캐릭터 선택 준비</b>
+            <div class="setup-line">
+              <div>
+                <h1>게임 준비</h1>
                 <p>
                   사진 {{ Object.keys(s.files).length }}장 ·
                   {{ s.locked ? "7답 잠금 완료" : "7답 입력 대기" }}
                 </p>
+              </div>
+              <div class="setup-actions">
+                <button :disabled="!prepared" @click="openTV">TV 열기</button>
                 <button
                   class="launch"
-                  :disabled="
-                    !testOK ||
-                    !s.locked ||
-                    Object.keys(s.files).length !== 20 ||
-                    uploading
-                  "
-                  @click="advance"
+                  :disabled="!prepared || !s.titleReady"
+                  @click="cmd('start')"
                 >
                   시작
                 </button>
               </div>
             </div>
-            <label
-              ><input type="checkbox" v-model="testOK" /> 확장 모드에서 TV
-              타이틀과 ‘TV 공개 화면’ 문구를 확인했습니다</label
-            >
+            <p class="setup-guide">
+              {{
+                !prepared
+                  ? "인물 사진 12장과 기억력 사진 8장을 등록하고 딸의 답변을 잠가 주세요."
+                  : s.titleReady
+                    ? "TV 타이틀 표시 완료 · 확장 화면을 확인하고 시작을 누르세요."
+                    : "TV 열기를 눌러 공개 창을 TV로 옮겨 주세요."
+              }}
+            </p>
             <details>
               <summary>
                 {{
@@ -671,6 +719,10 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                 </div>
               </div>
             </section>
+            <p v-if="s.lastPayout">
+              지난 지급액 · 아빠 {{ money(s.lastPayout[0]) }} / 엄마
+              {{ money(s.lastPayout[1]) }}
+            </p>
             <b
               >등록한 사진 {{ Object.keys(s.files).length }} / 20장
               {{ uploading ? "저장 중…" : "" }}</b

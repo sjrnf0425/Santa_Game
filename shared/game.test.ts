@@ -155,3 +155,18 @@ test("양쪽 반복 오답과 시간 만료 뒤에도 정답 유지, MC만 포�
   expect(s.phase).toBe("WAIT");
   expect(s.awards).toHaveLength(0);
 });
+
+test("준비 단계는 명시적인 MC 시작 명령만 허용", () => {
+  const room = {
+    ...fresh(),
+    answers: Array(7).fill("A"),
+    photos: Array(20).fill({}),
+  };
+  expect(() => play(room, "mc", "next", null)).toThrow();
+  expect(() => play(room, "tv", "start", null)).toThrow();
+  expect(() => play(room, 1, "start", null)).toThrow();
+  expect(room.stage).toBe("SETUP");
+  play(room, "mc", "start", null);
+  expect(room.stage).toBe("AVATAR");
+  expect(() => play(room, "mc", "start", null)).toThrow();
+});

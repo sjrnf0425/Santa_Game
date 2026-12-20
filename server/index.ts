@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
       throw e;
     }
   }
+  const titleScreens = new Set();
   function view(a) {
     const base = {
       actor: a,
@@ -99,6 +100,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
       hidden,
       deck,
       prizes,
+      lastPayout,
       photos,
       sessions,
       invites,
@@ -113,6 +115,8 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
         lan,
         mode,
         locked: !!answers.length,
+        lastPayout,
+        titleReady: s.stage === "SETUP" && titleScreens.size > 0,
         ...(s.stage === "BOX" ? { prizes } : {}),
         files: s.stage === "SETUP" ? photos : {},
         tv,
@@ -152,6 +156,14 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     if (active() && !s.paused)
       update((d) => play(d, "mc", "pause", null, clock()));
   }
+  // A fresh host session before either choice should return to preparation.
+  if (s?.stage === "AVATAR" && s.seats.every((id) => id === null)) {
+    update((d) => {
+      d.stage = "SETUP";
+      d.phase = "WAIT";
+      d.roundId = randomUUID();
+    });
+  }
   if (active() && !s.paused) {
     s.deadline =
       s.deadline === null
@@ -187,8 +199,21 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
           : seat(r);
     if (a === -1) return c.disconnect(true);
     online.set(c, a);
+    c.on("title.shown", (id) => {
+      if (
+        a !== "tv" ||
+        !online.has(c) ||
+        s?.stage !== "SETUP" ||
+        id !== s.id ||
+        titleScreens.has(c)
+      )
+        return;
+      titleScreens.add(c);
+      send();
+    });
     send();
     c.on("disconnect", () => {
+      titleScreens.delete(c);
       online.delete(c);
       if (!all()) pause();
       send();
@@ -229,6 +254,8 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
           "STALE",
         );
         check(cmd.roundId === s.roundId, "STALE");
+        if (cmd.action === "start")
+          check(a === "mc" && titleScreens.size > 0, "LOCKED");
         if (
           cmd.action === "resume" ||
           (cmd.action === "next" && s.stage === "PAIR")
@@ -327,7 +354,14 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     check(!s || s.cleaned);
     for (let [c, a] of online) if (typeof a === "number") c.disconnect(true);
     links = [null, null];
-    save({ ...fresh(), sessions: [null, null], invites: [null, null] });
+    titleScreens.clear();
+    const lastPayout = s?.cleaned ? wallet(s).payoutBySeat : null;
+    save({
+      ...fresh(),
+      lastPayout,
+      sessions: [null, null],
+      invites: [null, null],
+    });
     send();
     res.json({ roomId: s.id });
   });

@@ -339,15 +339,20 @@ export function play(
       s.mode = "host";
       phase("ASK", 20);
       break;
+    case "start":
+      check(
+        g === "SETUP" &&
+          s.answers.length === 7 &&
+          Object.keys(s.photos).length === 20,
+      );
+      enter("AVATAR");
+      break;
     case "giveup":
       check(g === "QUIZ" && ["OPEN", "RETRY", "SPEAK", "JUDGE"].includes(p));
     // MC confirms both players have withdrawn. Advance without awarding points.
     // fall through
     case "next":
-      if (g === "SETUP") {
-        check(s.answers.length === 7 && Object.keys(s.photos).length === 20);
-        enter("AVATAR");
-      } else if (g === "AVATAR") {
+      if (g === "AVATAR") {
         check(!s.seats.includes(null));
         enter("PAIR");
       } else if (g === "PAIR") {

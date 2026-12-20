@@ -64,9 +64,11 @@ try {
       window.started.push(this.loop ? "music" : args[1]);
     };
   });
-  await mc.goto(app.url);
   let created = mc.waitForResponse((r) => r.url().endsWith("/api/rooms"));
-  await host("시작");
+  await mc.goto(app.url);
+  await see(mc, "게임 준비");
+  assert(await mc.getByRole("button", { name: "TV 열기" }).isDisabled());
+  await host("소리 시작");
   await see(mc, "종소리 듣기");
   const ranges = await (
     await mc.request.get(new URL("/cues.json", app.url).href)
@@ -91,22 +93,7 @@ try {
   await mc.evaluate(() => {
     window.open = (url) => (window.tvUrl = url);
   });
-  await host("TV 열기");
-  tvUrl = await mc.evaluate(() => window.tvUrl);
-  await tv.goto(tvUrl);
-  await see(tv, "공개 화면");
-  await tv.locator(".cover img").evaluate((img) => img.decode());
-  assert.equal(
-    await tv.locator(".cover img").getAttribute("alt"),
-    "서경산타의 금고를 열어라!",
-  );
-  await fit(tv);
-  if (process.env.SANTA_PREVIEW)
-    await tv.screenshot({
-      path: join(process.env.SANTA_PREVIEW, "opening.png"),
-    });
-  assert.equal(await tv.locator(".cover button").count(), 0);
-  await mc.locator("[type=checkbox]").check();
+
   await mc.locator("summary").click();
   for (let q of await mc
     .locator("details button")
@@ -159,6 +146,33 @@ try {
   );
   await mc.locator("[multiple]").setInputFiles(files.slice(19));
   await see(mc, "20 / 20장");
+  const startButton = mc.getByRole("button", { name: "시작", exact: true });
+  assert(await startButton.isDisabled());
+  if (process.env.SANTA_PREVIEW)
+    await mc.screenshot({ path: join(process.env.SANTA_PREVIEW, "setup.png") });
+  await host("TV 열기");
+  tvUrl = await mc.evaluate(() => window.tvUrl);
+  await tv.goto(tvUrl);
+  await see(mc, "TV 타이틀 표시 완료");
+  assert.equal(await tv.locator("article .title-board img").count(), 7);
+  assert.equal(
+    await tv.locator(".game-logo").getAttribute("alt"),
+    "서경산타의 금고를 열어라!",
+  );
+  await fit(tv);
+  if (process.env.SANTA_PREVIEW)
+    await tv.screenshot({
+      path: join(process.env.SANTA_PREVIEW, "new-title.png"),
+    });
+  await tv.reload();
+  await tv.setViewportSize({ width: 1920, height: 1080 });
+  await see(tv, "MC의 시작을 기다리고 있어요");
+  await see(mc, "TV 타이틀 표시 완료");
+  await tick(90);
+  await fit(tv);
+  await tv.setViewportSize({ width: 1280, height: 720 });
+  assert.equal(await tv.locator(".animal-grid").count(), 0);
+  assert.equal(await heard("intro"), 0);
   await host("시작");
   await see(tv, "오늘의 주인공");
   assert.equal(await heard("intro"), 1);
@@ -481,9 +495,8 @@ try {
     403,
   );
   await mc.reload();
-  await mc.locator(".cover .launch").waitFor();
-  await host("지난 결과 보기");
-  await see(mc, "삭제 완료");
+  await see(mc, "게임 준비");
+  await see(mc, "지난 지급액");
   console.log(misses ? "505000 OK" : "525000 OK");
 } catch (e) {
   for (let a of [mc, tv, dad, mom])
