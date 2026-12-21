@@ -209,33 +209,11 @@ try {
   await tv.setViewportSize({ width: 1280, height: 720 });
   assert.equal(await tv.locator(".animal-grid").count(), 0);
   assert.equal(await heard("intro"), 0);
-  await host("시작");
-  await see(tv, "오늘의 주인공");
-  assert.equal(await heard("intro"), 1);
-  await fit(tv);
-  await host("곰");
-  for (const page of [mc, tv])
-    assert.equal(
-      await page
-        .locator(".animal-grid .a0")
-        .evaluate((el) => getComputedStyle(el).animationName),
-      "pick-pop",
-    );
-  if (process.env.SANTA_PREVIEW)
-    await mc.screenshot({
-      path: join(process.env.SANTA_PREVIEW, "selection.png"),
-    });
-  await wait(780);
-  await host("토끼");
-  assert.equal(await mc.locator(".animal-grid .pop").count(), 1);
-  assert.equal(await mc.locator(".animal-grid .chosen").count(), 2);
-  assert.equal(await heard("intro"), 1);
-  console.log("title, transition and character selection OK");
   let urls = [];
   mc.on("response", async (r) => {
     if (r.url().endsWith("/invites") && r.ok()) urls.push((await r.json()).url);
   });
-  await host("확정하고 QR 보기");
+  await host("시작");
   await tv.locator(".qr").nth(1).waitFor();
   await fit(tv);
   let original = urls[0];
@@ -311,6 +289,36 @@ try {
   await dad.setViewportSize({ width: 640, height: 320 });
   await fit(dad);
   await dad.setViewportSize({ width: 320, height: 640 });
+  await host("캐릭터 선택 시작");
+  await see(tv, "오늘의 주인공");
+  assert.equal(await heard("intro"), 1);
+  await fit(tv);
+  assert(
+    await mom.getByRole("button", { name: "곰", exact: true }).isDisabled(),
+  );
+  assert(
+    await mc.getByRole("button", { name: "곰", exact: true }).isDisabled(),
+  );
+  await see(dad, "아빠 차례예요");
+  await click(dad, "곰");
+  for (const page of [mc, tv])
+    assert.equal(
+      await page
+        .locator(".animal-grid .a0")
+        .evaluate((el) => getComputedStyle(el).animationName),
+      "pick-pop",
+    );
+  if (process.env.SANTA_PREVIEW)
+    await mc.screenshot({
+      path: join(process.env.SANTA_PREVIEW, "selection.png"),
+    });
+  await wait(780);
+  await see(mom, "엄마 차례예요");
+  await click(mom, "토끼");
+  assert.equal(await mc.locator(".animal-grid .pop").count(), 1);
+  assert.equal(await mc.locator(".animal-grid .chosen").count(), 2);
+  assert.equal(await heard("intro"), 1);
+  console.log("title, transition and character selection OK");
   await host("연습 시작");
   await click(dad, "정답!");
   await click(mom, "정답!");
@@ -412,12 +420,37 @@ try {
   for (const name of ["buzz", "gift", "jackpot", "wrong", "retry", "right"])
     assert((await heard(name)) > 0, name);
   console.log("quiz and audio OK");
-  await host("연습 완료 · 기록 시작");
-  for (let i = 0; i < 10; i++) {
-    await host("2점");
+  for (let q = 0; q < 3; q++) {
+    await see(tv, "산타의 단어 맞추기");
+    const answer = ["크리스마스 트리", "눈사람", "루돌프"][q];
+    await see(mc, "MC 전용 정답 · " + answer);
+    for (const page of [dad, mom, tv]) {
+      assert.equal(await page.locator(".clue-grid button").count(), 10);
+      assert(!(await page.locator("body").innerText()).includes(answer));
+    }
+    const chooser = q % 2 ? mom : dad;
+    await chooser.locator(".clue-grid button").nth(4).click();
+    await tv.locator(".uncovered").waitFor();
+    assert.equal(await tv.locator(".uncovered").count(), 1);
+    if (!q) {
+      await click(dad, "정답!");
+      await host("오답");
+      await host("확정");
+      for (let k = 1; k < 6; k++)
+        await (k % 2 ? mom : dad)
+          .locator(".clue-grid button")
+          .nth((4 + k) % 10)
+          .click();
+      assert.equal(await tv.locator(".uncovered").count(), 6);
+      await fit(tv);
+    }
+    await click(chooser, "정답!");
+    await host("정답");
     await host("확정");
+    await see(tv, answer + " ·");
+    await next();
   }
-  await next();
+  console.log("word clues and open buzzer OK");
   await host("기억력 게임 준비");
   await host("10초 미리보기");
   await fit(tv);
@@ -591,7 +624,7 @@ try {
   }
   await host(misses ? "부모님 먼저" : "딸 먼저");
   for (let i = 0; i < 14; i++) {
-    await host(i === 13 ? "3점" : "1점");
+    await host(i === 13 ? "2점" : "1점");
     await host("확정");
     if (!i) {
       for (const page of [mom, dad, tv])
@@ -605,7 +638,7 @@ try {
     }
     await host("다음 투구");
   }
-  await verifyResult("bounce");
+  await verifyResult("shot");
   await next();
   for (let i = 0; i < 7; i++) {
     if (!i) {
@@ -630,7 +663,7 @@ try {
     }
     await next();
   }
-  await see(tv, misses ? "420,000원" : "525,000원");
+  await see(tv, misses ? "370,000원" : "475,000원");
   await wait(630);
   await capture(tv, "tv-finale");
   const dancers = tv.locator(".payout-stage img");
@@ -656,7 +689,7 @@ try {
   await mc.reload();
   await see(mc, "게임 준비");
   await see(mc, "지난 지급액");
-  console.log(misses ? "420000 OK" : "525000 OK");
+  console.log(misses ? "370000 OK" : "475000 OK");
 } catch (e) {
   for (let a of [mc, tv, dad, mom])
     if (a)

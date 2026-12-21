@@ -1,3 +1,4 @@
+import { words, wordView } from "./words.ts";
 import { test, expect } from "vitest";
 import { play, fresh, wallet } from "./game.ts";
 test("정산", () => {
@@ -32,10 +33,15 @@ test("버저 경계", () => {
 });
 test("아이디 중복과 순서 제한", () => {
   let s = { ...fresh(), stage: "AVATAR" };
-  play(s, "mc", "assign", 0);
+  s.ready = [true, true];
   expect(() => play(s, "mc", "assign", 0)).toThrow();
+  expect(() => play(s, 1, "assign", 1)).toThrow();
+  play(s, 0, "assign", 0);
+  expect(() => play(s, 1, "assign", 0)).toThrow();
   expect(() => play(s, "mc", "next", null)).toThrow();
   expect(() => play(s, 0, "assign", 1)).toThrow();
+  play(s, 1, "assign", 2);
+  expect(s.seats).toEqual([0, 2]);
 });
 test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) => {
   let s: any = {
@@ -66,9 +72,10 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
     expect(s.phase).toBe("OPEN");
     act("giveup");
   }
-  act("next");
-  for (let i = 0; i < 10; i++) act("record", 0);
-  act("next");
+  for (let i = 0; i < 3; i++) {
+    act("giveup");
+    act("next");
+  }
   act("next");
   act("next");
   expire();
@@ -110,7 +117,7 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
   }
   expect(s.stage).toBe("RESULT");
   expect(wallet(s).payoutBySeat.reduce((a, b) => a + b)).toBe(
-    last ? 120000 : 110000,
+    last ? 100000 : 90000,
   );
 });
 
@@ -174,7 +181,7 @@ test("준비 단계는 명시적인 MC 시작 명령만 허용", () => {
   expect(() => play(room, 1, "start", null)).toThrow();
   expect(room.stage).toBe("SETUP");
   play(room, "mc", "start", null);
-  expect(room.stage).toBe("AVATAR");
+  expect(room.stage).toBe("PAIR");
   expect(() => play(room, "mc", "start", null)).toThrow();
 });
 
@@ -223,12 +230,13 @@ test("MC 힌트는 한 번만, 첫 카드와 차례 유지", () => {
   expect(() => play(s, "mc", "hint", null, 3002)).toThrow();
 });
 test.each([0, 1])("MC가 선공과 재투구를 결정 %i", (first) => {
-  const s: any = { ...fresh(), stage: "BOUNCE", throws: [[], []] };
+  const s: any = { ...fresh(), stage: "SHOT", throws: [[], []] };
   const act = (a, x, who = "mc") => play(s, who, a, x);
   expect(() => act("draw", first, 0)).toThrow();
   expect(() => act("draw", 2)).toThrow();
   act("draw", first);
-  act("record", 3);
+  expect(() => act("record", 3)).toThrow();
+  act("record", 1);
   expect(() => act("review", "yes", 0)).toThrow();
   expect(() => act("review", "retry", 0)).toThrow();
   act("review", "retry");
@@ -277,4 +285,37 @@ test("MC 카드 섞기: 정답과 첫 선택 고정, 남은 기회와 차례 유
   s.open = [];
   s.found = original.map((_, i) => i).filter((i) => i % 8 !== 7);
   expect(() => play(s, "mc", "shuffleCards", null, 4)).toThrow();
+});
+
+test("단서 3번씩, 자유 버저, 오답 후 차례 유지, 정답 공개와 중복 방지", () => {
+  const s: any = { ...fresh(), stage: "QUIZ", phase: "RESULT", n: 9 };
+  const act = (who, cmd, x = null) => play(s, who, cmd, x, 0);
+  act("mc", "next");
+  for (let n = 0; n < 3; n++) {
+    expect(s.turn).toBe(n % 2);
+    expect(wordView(s, "tv").clues.every((v) => v === null)).toBe(true);
+    expect(wordView(s, 0).answer).toBeUndefined();
+    expect(wordView(s, "mc").answer).toBe(words[n].answer);
+    expect(() => act(1 - s.turn, "clue", 0)).toThrow();
+    act(s.turn, "clue", 4);
+    expect(() => act(s.turn, "clue", 4)).toThrow();
+    expect(wordView(s, 1).clues.filter(Boolean)).toEqual([words[n].clues[4]]);
+    const player = s.turn;
+    act(1 - player, "buzz");
+    expect(() => act(player, "buzz")).toThrow();
+    expect(() => act(player, "clue", 1)).toThrow();
+    act("mc", "judge", "오답");
+    expect(s.turn).toBe(player);
+    for (const j of [0, 2, 5, 6, 9]) act(s.turn, "clue", j);
+    expect(s.clueCounts).toEqual([3, 3]);
+    for (const who of [0, 1]) expect(() => act(who, "clue", 7)).toThrow();
+    act(1, "buzz");
+    act("mc", "judge", "정답");
+    expect(() => act("mc", "judge", "정답")).toThrow();
+    expect(wordView(s, "tv").answer).toBe(words[n].answer);
+    act("mc", "next");
+  }
+  expect(s.stage).toBe("BREAK");
+  expect(s.wordScores).toEqual([0, 3]);
+  expect(wallet(s).individualWon).toEqual([0, 30000]);
 });

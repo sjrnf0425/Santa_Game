@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import "./server.ts";
+process.env.SANTA_PREVIEW_PORT = "49174";
+await import("./server.ts");
 let b;
 try {
   b = await chromium.launch({ channel: "chrome" });
@@ -15,14 +16,14 @@ try {
       if (this.context.state === "running") window.starts.push(args[1]);
     };
   });
-  await p.goto("http://127.0.0.1:4180/");
+  await p.goto("http://127.0.0.1:49174/");
   await p.waitForTimeout(1200);
   const frames = p.frames().slice(1);
   assert.equal(frames.length, 4);
   const mc = frames.find((f) => f.url().endsWith("/mc"));
   const {
     finale: [offset],
-  } = await (await p.request.get("http://127.0.0.1:4180/cues.json")).json();
+  } = await (await p.request.get("http://127.0.0.1:49174/cues.json")).json();
   await p.locator("#stage").focus();
   await p.keyboard.press("End");
   await p.keyboard.press("ArrowUp");
@@ -54,8 +55,17 @@ try {
     for (const name of await p.locator("nav button").allTextContents()) {
       await p.locator("nav button").getByText(name, { exact: true }).click();
       await wait(130);
-      if (g === "PREDICT" && ["승리", "실패"].includes(name)) {
-        console.log("PREDICT", name, "checking");
+      if (
+        process.env.SANTA_PREVIEW &&
+        ["엄마 차례", "6칸 공개", "점수 확인"].includes(name)
+      ) {
+        await wait(700);
+        await p.screenshot({
+          path: process.env.SANTA_PREVIEW + "/" + g + ".png",
+        });
+      }
+      if (["SHOT", "PREDICT"].includes(g) && ["승리", "실패"].includes(name)) {
+        console.log(g, name, "checking");
         for (const f of frames) {
           await f
             .locator('.team-result .verdict[alt="' + name + '"]')

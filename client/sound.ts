@@ -8,7 +8,7 @@ export function cue(a: any, b: any): string | undefined {
   const p = b.phase,
     changed = a.phase !== p;
   if (a.stage !== b.stage) {
-    if (a.stage === "SETUP" && b.stage === "AVATAR") return "intro";
+    if (a.stage === "SETUP" && b.stage === "PAIR") return "intro";
     if (b.stage === "RESULT") return "finale";
     if (b.stage === "CLOSED") return;
     return b.stage === "BREAK" ? "finish" : "start";
@@ -37,7 +37,16 @@ export function cue(a: any, b: any): string | undefined {
     if (p === "WAIT") return "turn";
     if (p === "LOADING") return "flip";
   }
-  if (b.stage === "SHOT" && b.n > a.n) return "points" + b.shots[a.turn].at(-1);
+  if (b.stage === "WORD") {
+    if (p === "SPEAK" && changed) return "buzz";
+    if (p === "JUDGE" && changed) return "time";
+    if (p === "RESULT" && changed)
+      return b.wordScores.some((score, i) => score > a.wordScores[i])
+        ? "right"
+        : "finish";
+    if (p === "CLUE" && changed) return a.phase === "RESULT" ? "turn" : "wrong";
+    if (b.revealed.length > a.revealed.length) return "flip";
+  }
   if (b.stage === "MEMORY") {
     if (b.shuffles > (a.shuffles ?? 0)) return "flip";
     if (b.found.length > a.found.length) return "match";
@@ -57,7 +66,7 @@ export function cue(a: any, b: any): string | undefined {
       return b.hits > a.hits ? "right" : "wrong";
     if (changed) return "turn";
   }
-  if (b.stage === "BOUNCE" && changed) {
+  if (b.stage === "SHOT" && changed) {
     if (p === "RECORD" && a.phase === "REVIEW" && a.n === b.n) return "retry";
     if (p === "REVIEW") return "review";
     if (b.n > a.n) return "points" + b.throws[a.team].at(-1);
@@ -209,7 +218,7 @@ export function useSound(mc: boolean, rehearsal = false) {
     if (!pendingFinale) play(sound);
     if (!sound || v.paused) return;
     if (v.phase === "DONE") {
-      const victory = ["MIND", "BOUNCE", "PREDICT"].includes(v.stage)
+      const victory = ["MIND", "SHOT", "PREDICT"].includes(v.stage)
         ? v.wins.at(-1)
         : v.stage === "MEMORY" && v.found.length === 16;
       delayed = window.setTimeout(() => play(victory ? "win" : "finish"), 680);

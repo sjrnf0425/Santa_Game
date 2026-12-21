@@ -1,3 +1,4 @@
+import { wordView } from "../shared/words.ts";
 import express from "express";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
@@ -9,7 +10,9 @@ import { scenes } from "./scenes.ts";
 const app = express(),
   http = createServer(app),
   io = new Server(http);
-const url = "http://127.0.0.1:4180";
+const port = Number(process.env.SANTA_PREVIEW_PORT) || 4180;
+const host = "127.0.0.1:" + port;
+const url = "http://" + host;
 let dadId = 0,
   momId = 1,
   list = scenes(),
@@ -50,6 +53,7 @@ function view(actor) {
     v.image = f.id;
     if (actor === "mc") v.answer = f.answer;
   }
+  if (s.stage === "WORD") Object.assign(v, wordView(s, actor));
   if (s.stage === "BOX" && s.phase === "DONE") v.boxes = prizes;
   if (s.stage === "MEMORY")
     v.cards = deck.map((k, i) =>
@@ -69,7 +73,7 @@ function send() {
 jump(0);
 app.use((req, res, next) => {
   if (
-    req.headers.host !== "127.0.0.1:4180" ||
+    req.headers.host !== host ||
     (req.headers.origin && req.headers.origin !== url)
   )
     return res.sendStatus(403);
@@ -159,7 +163,7 @@ io.on("connection", (c) => {
     }
   });
 });
-http.listen(4180, "127.0.0.1", () => {
+http.listen(port, "127.0.0.1", () => {
   console.log("Santa TEST " + url);
   if (process.argv.includes("--open"))
     execFile("rundll32.exe", ["url.dll,FileProtocolHandler", url]);

@@ -1,3 +1,4 @@
+import { wordView } from "../shared/words.ts";
 import express from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
@@ -135,6 +136,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
       v.image = photos["q" + photo].id;
       if (a === "mc") v.answer = photos["q" + photo].answer;
     }
+    if (s.stage === "WORD") Object.assign(v, wordView(s, a));
     if (s.stage === "BOX" && s.phase === "DONE") v.boxes = prizes.slice();
     if (s.stage === "MEMORY")
       v.cards = deck.map((k, i) =>
@@ -161,14 +163,6 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
   function pause() {
     if (active() && !s.paused)
       update((d) => play(d, "mc", "pause", null, clock()));
-  }
-  // A fresh host session before either choice should return to preparation.
-  if (s?.stage === "AVATAR" && s.seats.every((id) => id === null)) {
-    update((d) => {
-      d.stage = "SETUP";
-      d.phase = "WAIT";
-      d.roundId = randomUUID();
-    });
   }
   if (active() && !s.paused) {
     s.deadline =
@@ -264,7 +258,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
           check(a === "mc" && titleScreens.size > 0, "LOCKED");
         if (
           cmd.action === "resume" ||
-          (cmd.action === "next" && s.stage === "PAIR")
+          (cmd.action === "next" && ["PAIR", "AVATAR"].includes(s.stage))
         )
           check(all() && s.ready.every(Boolean), "LOCKED");
         let d = structuredClone(s);
@@ -424,13 +418,16 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     check(
       [0, 1].includes(i) &&
         ips.includes(ip) &&
-        (s.stage === "PAIR" || active()),
+        (["PAIR", "AVATAR"].includes(s.stage) || active()),
     );
     const k = token(),
       url = "http://" + ip + ":" + port + "/join#" + k,
       expiresAt = clock() + 300000;
     const qr = await QR.toDataURL(url, { width: 360 });
-    check(s.id === r.params.id && (s.stage === "PAIR" || active()));
+    check(
+      s.id === r.params.id &&
+        (["PAIR", "AVATAR"].includes(s.stage) || active()),
+    );
     lan = ip;
     for (let [c, a] of online) if (a === i) c.disconnect(true);
     links[i] = { url, qr, expiresAt };

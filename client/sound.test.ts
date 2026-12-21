@@ -30,12 +30,6 @@ test("금액 공개 시에만 선물 효과음", () => {
   }
 });
 test("투구 점수와 결승 판정별 종소리", () => {
-  expect(
-    cue(
-      { ...base, stage: "SHOT", turn: 0 },
-      { ...after, stage: "SHOT", n: 1, shots: [[2], []] },
-    ),
-  ).toBe("points2");
   for (const stage of ["MIND", "PREDICT"]) {
     for (const hits of [1, 2])
       expect(
@@ -47,8 +41,8 @@ test("투구 점수와 결승 판정별 종소리", () => {
   }
   expect(
     cue(
-      { ...base, stage: "BOUNCE", phase: "REVIEW", team: 1 },
-      { ...after, stage: "BOUNCE", phase: "RECORD", throws: [[], [3]], n: 1 },
+      { ...base, stage: "SHOT", phase: "REVIEW", team: 1 },
+      { ...after, stage: "SHOT", phase: "RECORD", throws: [[], [2]], n: 1 },
     ),
-  ).toBe("points3");
+  ).toBe("points2");
 });

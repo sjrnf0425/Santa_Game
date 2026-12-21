@@ -18,12 +18,14 @@ export function scenes(dad = 0, mom = 1) {
   act("lock", Array.from("ABABABA"));
   mark("타이틀");
   act("start");
-  mark("선택 전");
-  act("assign", dad);
-  act("assign", mom);
-  next();
   mark("입장");
   for (const i of [0, 1]) act("ready", null, i);
+  next();
+  mark("아빠 차례");
+  act("assign", dad, 0);
+  mark("엄마 차례");
+  act("assign", mom, 1);
+  mark("선택 완료");
   next();
   mark("연습");
   for (const i of [0, 1]) act("buzz", null, i);
@@ -47,14 +49,19 @@ export function scenes(dad = 0, mom = 1) {
     if (!i) mark("정답");
     next();
   }
-  mark("선공");
-  next();
-  for (let i = 0; i < 10; i++) {
-    act("record", i % 3);
-    if (i === 4) mark("투구 중");
+  for (let i = 0; i < 3; i++) {
+    mark(i + 1 + "번 문제");
+    for (let j = 0; j < 6; j++) {
+      act("clue", j, s.turn);
+      if (!i && j === 1) mark("단서 선택");
+    }
+    if (!i) mark("6칸 공개");
+    act("buzz", null, i % 2);
+    if (!i) mark("판정");
+    act("judge", "정답");
+    if (!i) mark("정답 공개");
+    next();
   }
-  mark("결과");
-  next();
   mark("휴식");
   next();
   mark("준비");
@@ -99,7 +106,7 @@ export function scenes(dad = 0, mom = 1) {
     act("draw", 0);
     for (let i = 0; i < 12; i++) {
       if (win && i === 4) mark("투구 중");
-      act("record", s.team === Number(!win) ? 3 : 1);
+      act("record", s.team === Number(!win) ? 2 : 1);
       if (win && i === 4) mark("점수 확인");
       act("review", "yes");
     }
