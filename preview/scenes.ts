@@ -1,3 +1,4 @@
+import { words } from "../shared/words.ts";
 import { MEMORY_ATTEMPTS } from "../shared/memory.ts";
 import { fresh, play } from "../shared/game.ts";
 // Capture checkpoints by replaying real game commands, including scoring.
@@ -49,7 +50,7 @@ export function scenes(dad = 0, mom = 1) {
     if (!i) mark("정답");
     next();
   }
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < words.length; i++) {
     mark(i + 1 + "번 문제");
     for (let j = 0; j < 6; j++) {
       act("clue", j, s.turn);
@@ -57,7 +58,12 @@ export function scenes(dad = 0, mom = 1) {
     }
     if (!i) mark("6칸 공개");
     act("buzz", null, i % 2);
-    if (!i) mark("판정");
+    if (!i) {
+      mark("판정");
+      act("judge", "오답");
+      mark("엄마 우선권");
+      act("buzz", null, 1);
+    }
     act("judge", "정답");
     if (!i) mark("정답 공개");
     next();

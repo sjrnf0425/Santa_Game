@@ -38,6 +38,8 @@ export function cue(a: any, b: any): string | undefined {
     if (p === "LOADING") return "flip";
   }
   if (b.stage === "WORD") {
+    if (p === "RETRY" && changed) return "wrong";
+    if (p === "CLUE" && a.phase === "RETRY") return "retry";
     if (p === "SPEAK" && changed) return "buzz";
     if (p === "JUDGE" && changed) return "time";
     if (p === "RESULT" && changed)

@@ -72,7 +72,7 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
     expect(s.phase).toBe("OPEN");
     act("giveup");
   }
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < words.length; i++) {
     act("giveup");
     act("next");
   }
@@ -291,7 +291,7 @@ test("단서 3번씩, 자유 버저, 오답 후 차례 유지, 정답 공개와 
   const s: any = { ...fresh(), stage: "QUIZ", phase: "RESULT", n: 9 };
   const act = (who, cmd, x = null) => play(s, who, cmd, x, 0);
   act("mc", "next");
-  for (let n = 0; n < 3; n++) {
+  for (let n = 0; n < words.length; n++) {
     expect(s.turn).toBe(n % 2);
     expect(wordView(s, "tv").clues.every((v) => v === null)).toBe(true);
     expect(wordView(s, 0).answer).toBeUndefined();
@@ -305,7 +305,22 @@ test("단서 3번씩, 자유 버저, 오답 후 차례 유지, 정답 공개와 
     expect(() => act(player, "buzz")).toThrow();
     expect(() => act(player, "clue", 1)).toThrow();
     act("mc", "judge", "오답");
-    expect(s.turn).toBe(player);
+    expect(s).toMatchObject({
+      phase: "RETRY",
+      wordPriority: player,
+      turn: player,
+      deadline: 5000,
+    });
+    expect(() => act(1 - player, "buzz")).toThrow();
+    expect(() => act(player, "clue", 1)).toThrow();
+    act(player, "buzz");
+    act("mc", "judge", "오답");
+    expect(s).toMatchObject({
+      phase: "CLUE",
+      turn: player,
+      wordPriority: null,
+      revealed: [4],
+    });
     for (const j of [0, 2, 5, 6, 9]) act(s.turn, "clue", j);
     expect(s.clueCounts).toEqual([3, 3]);
     for (const who of [0, 1]) expect(() => act(who, "clue", 7)).toThrow();
@@ -316,6 +331,42 @@ test("단서 3번씩, 자유 버저, 오답 후 차례 유지, 정답 공개와 
     act("mc", "next");
   }
   expect(s.stage).toBe("BREAK");
-  expect(s.wordScores).toEqual([0, 3]);
-  expect(wallet(s).individualWon).toEqual([0, 30000]);
+  expect(s.wordScores).toEqual([0, 5]);
+  expect(wallet(s).individualWon).toEqual([0, 50000]);
 });
+
+test("단어 다섯 문제는 각 10개의 단서를 제공한다", () => {
+  expect(words.map((w) => w.answer)).toEqual([
+    "크리스마스 트리",
+    "눈사람",
+    "루돌프",
+    "케이크",
+    "캐롤",
+  ]);
+  for (const w of words) expect(w.clues).toHaveLength(10);
+});
+test.each([0, 1])(
+  "단어 우선권은 단서 차례와 무관하며 만료 또는 정답 시 해제된다 %i",
+  (first) => {
+    const s: any = { ...fresh(), stage: "QUIZ", phase: "RESULT", n: 9 };
+    play(s, "mc", "next", null, 0);
+    play(s, first, "buzz", null, 0);
+    play(s, "mc", "judge", "무응답", 100);
+    expect(s.wordPriority).toBe(1 - first);
+    play(s, "clock", "tick", null, 5100);
+    expect(s).toMatchObject({
+      phase: "CLUE",
+      turn: 0,
+      clueCounts: [0, 0],
+      wordPriority: null,
+    });
+    play(s, first, "buzz", null, 5200);
+    play(s, "mc", "judge", "오답", 5300);
+    play(s, 1 - first, "buzz", null, 10200);
+    expect(s.deadline).toBe(15200);
+    play(s, "clock", "tick", null, 15200);
+    play(s, "mc", "judge", "정답", 16000);
+    expect(wallet(s).individualWon[1 - first]).toBe(10000);
+    expect(s.wordPriority).toBeNull();
+  },
+);

@@ -64,6 +64,24 @@ try {
           path: process.env.SANTA_PREVIEW + "/" + g + ".png",
         });
       }
+      if (g === "WORD" && name === "엄마 우선권") {
+        assert(
+          await p
+            .frameLocator('[title="아빠 휴대폰"]')
+            .locator(".word-buzz")
+            .isDisabled(),
+        );
+        assert(
+          await p
+            .frameLocator('[title="엄마 휴대폰"]')
+            .locator(".word-buzz")
+            .isEnabled(),
+        );
+        if (process.env.SANTA_PREVIEW)
+          await p.screenshot({
+            path: process.env.SANTA_PREVIEW + "/Word-Priority.png",
+          });
+      }
       if (["SHOT", "PREDICT"].includes(g) && ["승리", "실패"].includes(name)) {
         console.log(g, name, "checking");
         for (const f of frames) {

@@ -45,11 +45,42 @@ export const words = [
       "이름은 무엇일까요?",
     ],
   },
+  {
+    answer: "케이크",
+    clues: [
+      "특별한 날이면",
+      "네모난 상자를 열고",
+      "식탁 한가운데 놓아요.",
+      "폭신한 빵 사이에",
+      "달콤한 크림을 바르고",
+      "딸기를 얹기도 해요.",
+      "작은 초에 불을 켜고",
+      "소원을 빌며 후 불면",
+      "한 조각씩 잘라서",
+      "다 같이 나눠 먹어요.",
+    ],
+  },
+  {
+    answer: "캐롤",
+    clues: [
+      "해마다 12월이면",
+      "거리와 가게에서",
+      "익숙한 선율이 들려요.",
+      "경쾌한 종소리에 맞춰",
+      "저절로 흥얼거리죠.",
+      "썰매를 타는 이야기나",
+      "고요한 밤을 담기도 해요.",
+      "여럿이 함께 부르며",
+      "성탄의 기쁨을 나누는",
+      "노래를 뭐라고 할까요?",
+    ],
+  },
 ];
 
 export function wordView(s, actor) {
   const { answer, clues } = words[s.n];
   return {
+    wordCount: words.length,
     clues: clues.map((text, i) => (s.revealed.includes(i) ? text : null)),
     ...(actor === "mc" || s.phase === "RESULT" ? { answer } : {}),
   };

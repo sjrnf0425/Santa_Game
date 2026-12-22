@@ -83,7 +83,7 @@ const rules = {
   PRACTICE: "각자 한 번씩 눌러 보세요. 서버에 먼저 도착한 순서로 결정돼요.",
   BOX: "아홉 상자 중 한 사람당 세 번씩! 3만 원은 단 한 칸에 있어요.",
   QUIZ: "5초 안에 이름을 말하세요. 둘 다 틀려도 정답이 나올 때까지 재도전!",
-  WORD: "한 문제에 각자 3칸씩 번갈아 열어요. 정답은 차례와 상관없이 버저를 누르세요!",
+  WORD: "각자 3칸씩 번갈아 열고 먼저 버저를 누르세요. 오답 뒤엔 상대에게 5초 우선권!",
   BREAK: "5분 동안 식탁을 정리하고 물 한 잔 드세요.",
   MEMORY: `기회는 ${MEMORY_ATTEMPTS}번! 한 쌍을 찾을 때마다 공동 금고에 1만 원!`,
   MIND: "20초 동안 질문하고 두 상자를 고르세요. 5판 중 3번 찾으면 승리!",
@@ -1029,10 +1029,14 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
           </div>
           <div v-if="g === 'WORD'" class="word-game">
             <div class="word-stats">
-              <b>{{ s.n + 1 }} / 3</b>
+              <b>{{ s.n + 1 }} / {{ s.wordCount }}</b>
               <span
                 v-for="(name, i) in names"
-                :class="{ choosing: s.turn === i && p === 'CLUE' }"
+                :class="{
+                  choosing:
+                    (s.turn === i && p === 'CLUE') ||
+                    (p === 'RETRY' && s.wordPriority === i),
+                }"
                 >{{ name }} {{ s.wordScores[i] }}점 · 남은 단서
                 {{ 3 - s.clueCounts[i] }}</span
               >
@@ -1045,6 +1049,10 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                     ? "내 차례! 번호를 눌러 주세요"
                     : names[s.turn] + "의 단서 선택 차례"
               }}</template>
+              <template v-else-if="p === 'RETRY'">
+                {{ names[s.wordPriority] }}만 버저를 눌러 주세요 ·
+                {{ seconds }}초
+              </template>
               <template v-else-if="p !== 'RESULT'"
                 >{{ names[s.speaker] }} · {{ label[p] }}
                 {{ s.deadline ? seconds + "초" : "" }}</template
@@ -1054,15 +1062,19 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             <button
               v-if="phone && p !== 'RESULT'"
               class="red word-buzz"
-              :disabled="p !== 'CLUE'"
+              :disabled="
+                p !== 'CLUE' && !(p === 'RETRY' && me === s.wordPriority)
+              "
               @click="cmd('buzz')"
             >
               {{
-                p === "CLUE"
+                p === "CLUE" || (p === "RETRY" && me === s.wordPriority)
                   ? "정답!"
-                  : me === s.speaker
-                    ? "내가 먼저 눌렀어요!"
-                    : "판정 대기"
+                  : p === "RETRY"
+                    ? names[s.wordPriority] + " 우선권"
+                    : me === s.speaker
+                      ? "내가 먼저 눌렀어요!"
+                      : "판정 대기"
               }}
             </button>
             <div class="clue-grid">
@@ -1089,7 +1101,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                 </button>
               </template>
               <button
-                v-else
+                v-else-if="p === 'CLUE'"
                 @click="
                   confirm('두 분 모두 포기하고 정답을 공개할까요?') &&
                   cmd('giveup')

@@ -420,9 +420,10 @@ try {
   for (const name of ["buzz", "gift", "jackpot", "wrong", "retry", "right"])
     assert((await heard(name)) > 0, name);
   console.log("quiz and audio OK");
-  for (let q = 0; q < 3; q++) {
+  for (let q = 0; q < 5; q++) {
     await see(tv, "산타의 단어 맞추기");
-    const answer = ["크리스마스 트리", "눈사람", "루돌프"][q];
+    await see(tv, q + 1 + " / 5");
+    const answer = ["크리스마스 트리", "눈사람", "루돌프", "케이크", "캐롤"][q];
     await see(mc, "MC 전용 정답 · " + answer);
     for (const page of [dad, mom, tv]) {
       assert.equal(await page.locator(".clue-grid button").count(), 10);
@@ -434,6 +435,13 @@ try {
     assert.equal(await tv.locator(".uncovered").count(), 1);
     if (!q) {
       await click(dad, "정답!");
+      await host("오답");
+      await host("확정");
+      await see(tv, "엄마만 버저를 눌러 주세요");
+      assert(await dad.locator(".word-buzz").isDisabled());
+      assert(await mom.locator(".word-buzz").isEnabled());
+      assert.equal(await mom.locator(".clue-grid button:enabled").count(), 0);
+      await click(mom, "정답!");
       await host("오답");
       await host("확정");
       for (let k = 1; k < 6; k++)
@@ -663,7 +671,7 @@ try {
     }
     await next();
   }
-  await see(tv, misses ? "370,000원" : "475,000원");
+  await see(tv, misses ? "390,000원" : "495,000원");
   await wait(630);
   await capture(tv, "tv-finale");
   const dancers = tv.locator(".payout-stage img");
@@ -689,7 +697,7 @@ try {
   await mc.reload();
   await see(mc, "게임 준비");
   await see(mc, "지난 지급액");
-  console.log(misses ? "370000 OK" : "475000 OK");
+  console.log(misses ? "390000 OK" : "495000 OK");
 } catch (e) {
   for (let a of [mc, tv, dad, mom])
     if (a)

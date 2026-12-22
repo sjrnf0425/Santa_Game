@@ -111,12 +111,18 @@ export function play(
     if (s.n >= MEMORY_ATTEMPTS || s.found.length === 16) phase("DONE");
     else phase("FLIP");
   };
+  const reopenWord = () => {
+    s.speaker = null;
+    s.wordPriority = null;
+    phase("CLUE");
+  };
   const wordRound = (index) => {
     enter("WORD", "CLUE");
     s.n = index;
     s.turn = index % 2;
     s.revealed = [];
     s.speaker = null;
+    s.wordPriority = null;
     s.clueCounts = [0, 0];
   };
   const shoot = () => {
@@ -175,7 +181,8 @@ export function play(
   check(!s.paused, "PAUSED");
   if (action === "tick") {
     check(actor === "clock" && s.deadline !== null && now >= s.deadline);
-    if (["OPEN", "RETRY"].includes(p)) reopen();
+    if (at("WORD", "RETRY")) reopenWord();
+    else if (["OPEN", "RETRY"].includes(p)) reopen();
     else if (p === "SPEAK") phase("JUDGE");
     else if (p === "MISS") compare();
     else if (["PREVIEW", "HINT"].includes(p)) phase("FLIP");
@@ -192,7 +199,10 @@ export function play(
       s.practice[actor] = true;
       return;
     }
-    if (at("WORD", "CLUE")) {
+    if (
+      at("WORD", "CLUE") ||
+      (at("WORD", "RETRY") && actor === s.wordPriority)
+    ) {
       s.speaker = actor;
       phase("SPEAK", 5);
       return;
@@ -351,10 +361,14 @@ export function play(
           s.wordScores[s.speaker]++;
           s.result =
             words[n].answer + " · " + ["아빠", "엄마"][s.speaker] + " +1점";
+          s.wordPriority = null;
           phase("RESULT");
+        } else if (s.wordPriority != null) {
+          reopenWord();
         } else {
+          s.wordPriority = 1 - s.speaker;
           s.speaker = null;
-          phase("CLUE");
+          phase("RETRY", 5);
         }
         break;
       }
