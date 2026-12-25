@@ -56,8 +56,8 @@
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-columns: 1fr 1fr min(21vw, 40vh) min(21vw, 40vh);
-      grid-template-rows: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 1fr;
       gap: 8px;
       padding: 0 10px 10px;
     }
@@ -75,16 +75,6 @@
       border: 0;
       border-radius: 0;
       font-size: 13px;
-    }
-    section:nth-child(1),
-    section:nth-child(2) {
-      grid-column: span 2;
-    }
-    section:nth-child(3) {
-      grid-area: 1/3/3/4;
-    }
-    section:nth-child(4) {
-      grid-area: 1/4/3/5;
     }
     div {
       flex: 1;
@@ -117,7 +107,7 @@
     ><label
       >엄마
       <select id="mom"></select></label
-    ><button id="all">네 화면</button
+    ><button id="all">두 화면</button
     ><small id="status">샘플 데이터 · 저장 안 됨</small>
   </header>
   <nav></nav>
@@ -130,9 +120,7 @@
       mom = $("#mom");
     const names = {
       SETUP: "준비 · 타이틀",
-      PAIR: "기기 연결",
       AVATAR: "캐릭터 선택",
-      PRACTICE: "버저 연습",
       BOX: "랜덤박스",
       QUIZ: "인물 스피드전",
       WORD: "산타의 단어 맞추기",
@@ -204,9 +192,9 @@
       [...main.children].forEach((el, i) => (el.hidden = n >= 0 && i !== n));
     }
     $("#all").onclick = () => zoom(-1);
-    ["mc", "tv", "dad", "mom"].forEach((role, i) => {
+    ["mc", "tv"].forEach((role, i) => {
       const section = document.createElement("section"),
-        label = ["MC 진행석", "TV 공개 화면", "아빠 휴대폰", "엄마 휴대폰"][i];
+        label = ["MC 진행석", "TV 공개 화면"][i];
       section.innerHTML =
         "<button>" +
         label +
@@ -220,8 +208,8 @@
       const box = section.lastChild,
         f = box.firstChild;
       new ResizeObserver(() => {
-        const w = i >= 2 ? 390 : i ? 1920 : 1366,
-          h = i >= 2 ? 844 : i ? 1080 : 768;
+        const w = i ? 1920 : 1366,
+          h = i ? 1080 : 768;
         const k = Math.min(box.clientWidth / w, box.clientHeight / h);
         f.style.cssText =
           "width:" +

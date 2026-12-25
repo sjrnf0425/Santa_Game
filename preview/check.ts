@@ -19,7 +19,7 @@ try {
   await p.goto("http://127.0.0.1:49174/");
   await p.waitForTimeout(1200);
   const frames = p.frames().slice(1);
-  assert.equal(frames.length, 4);
+  assert.equal(frames.length, 2);
   const mc = frames.find((f) => f.url().endsWith("/mc"));
   const {
     finale: [offset],
@@ -66,17 +66,9 @@ try {
       }
       if (g === "WORD" && name === "엄마 우선권") {
         assert(
-          await p
-            .frameLocator('[title="아빠 휴대폰"]')
-            .locator(".word-buzz")
-            .isDisabled(),
+          await mc.getByRole("button", { name: "아빠 지목" }).isDisabled(),
         );
-        assert(
-          await p
-            .frameLocator('[title="엄마 휴대폰"]')
-            .locator(".word-buzz")
-            .isEnabled(),
-        );
+        assert(await mc.getByRole("button", { name: "엄마 지목" }).isEnabled());
         if (process.env.SANTA_PREVIEW)
           await p.screenshot({
             path: process.env.SANTA_PREVIEW + "/Word-Priority.png",
@@ -90,7 +82,7 @@ try {
             .waitFor({ timeout: 3000 });
           assert.equal(
             await f.locator(".cast figure").count(),
-            (f.url().endsWith("/play") ? 1 : 2) + Number(name === "실패"),
+            2 + Number(name === "실패"),
           );
           assert.match(
             await f.locator(".team-result strong").innerText(),
@@ -119,12 +111,12 @@ try {
     .getByText("아빠 먼저")
     .click({ timeout: 3000 });
   await p
-    .frameLocator('[title="아빠 휴대폰"]')
+    .frameLocator('[title="MC 진행석"]')
     .locator(".boxes button:enabled")
     .first()
     .click({ timeout: 3000 });
   await p
-    .frameLocator('[title="아빠 휴대폰"]')
+    .frameLocator('[title="MC 진행석"]')
     .getByText("상자 열기", { exact: true })
     .click({ timeout: 3000 });
   await p

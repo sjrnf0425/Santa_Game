@@ -19,22 +19,16 @@ export function scenes(dad = 0, mom = 1) {
   act("lock", Array.from("ABABABA"));
   mark("타이틀");
   act("start");
-  mark("입장");
-  for (const i of [0, 1]) act("ready", null, i);
-  next();
   mark("아빠 차례");
-  act("assign", dad, 0);
+  act("assign", dad);
   mark("엄마 차례");
-  act("assign", mom, 1);
+  act("assign", mom);
   mark("선택 완료");
-  next();
-  mark("연습");
-  for (const i of [0, 1]) act("buzz", null, i);
   next();
   mark("선공");
   act("draw", 0);
   for (const i of [0, 4, 7, 2, 8, 3]) {
-    act("box", i, s.turn);
+    act("box", i);
     if (i === 4) mark("선택 중");
   }
   mark("전체 공개");
@@ -43,8 +37,8 @@ export function scenes(dad = 0, mom = 1) {
     if (!i) mark("준비");
     act("show");
     act("shown", null, "tv");
-    if (!i) mark("버저");
-    act("buzz", null, i % 2);
+    if (!i) mark("정답 대기");
+    act("call", i % 2);
     if (!i) mark("판정");
     act("judge", "정답");
     if (!i) mark("정답");
@@ -53,16 +47,16 @@ export function scenes(dad = 0, mom = 1) {
   for (let i = 0; i < words.length; i++) {
     mark(i + 1 + "번 문제");
     for (let j = 0; j < 6; j++) {
-      act("clue", j, s.turn);
+      act("clue", j);
       if (!i && j === 1) mark("단서 선택");
     }
     if (!i) mark("6칸 공개");
-    act("buzz", null, i % 2);
+    act("call", i % 2);
     if (!i) {
       mark("판정");
       act("judge", "오답");
       mark("엄마 우선권");
-      act("buzz", null, 1);
+      act("call", 1);
     }
     act("judge", "정답");
     if (!i) mark("정답 공개");
@@ -75,8 +69,8 @@ export function scenes(dad = 0, mom = 1) {
   mark("전체 보기");
   skip();
   for (let i = 0; i < MEMORY_ATTEMPTS; i++) {
-    act("flip", Math.min(i, 5), s.turn);
-    act("flip", i < 5 ? i + 8 : 6, s.turn);
+    act("flip", Math.min(i, 5));
+    act("flip", i < 5 ? i + 8 : 6);
     if (i === 1) mark("카드 선택");
     if (s.phase === "MISS") {
       if (i === 5) mark("불일치");
@@ -101,7 +95,7 @@ export function scenes(dad = 0, mom = 1) {
       if (win && !i) mark("질문");
       skip();
       if (win && !i) mark("선택");
-      act("two", win ? [0, 1] : [1, 2], s.turn);
+      act("two", win ? [0, 1] : [1, 2]);
       if (i < 4) next();
     }
     mark(win ? "승리" : "실패");
@@ -110,11 +104,7 @@ export function scenes(dad = 0, mom = 1) {
   mark("상의");
   fork((win) => {
     for (let i = 0; i < 7; i++) {
-      act(
-        "predict",
-        win ? s.answers[i] : "A" === s.answers[i] ? "B" : "A",
-        s.turn,
-      );
+      act("predict", win ? s.answers[i] : "A" === s.answers[i] ? "B" : "A");
       if (win && !i) mark("정답 공개");
       if (i < 6) next();
     }

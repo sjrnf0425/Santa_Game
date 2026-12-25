@@ -83,7 +83,7 @@ button,
   box-shadow: inset 0 -4px #0002;
 }
 @media (hover: hover) and (pointer: fine) {
-  main:not(.phone) button:enabled:not(.red):hover {
+  main button:enabled:not(.red):hover {
     background: #237765;
   }
 }
@@ -129,9 +129,10 @@ details {
 .row,
 .wallet,
 .status,
-header,
 .wallet span,
-.status span {
+.status span,
+.call-controls,
+.call-controls button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -176,9 +177,7 @@ i {
 .status i {
   width: 2em;
 }
-.qr {
-  width: min(31vh, 260px);
-}
+
 #portrait {
   display: block;
   height: 30vh;
@@ -281,84 +280,12 @@ i {
 .tv #portrait {
   height: 38vh;
 }
-.phone {
-  font-size: 20px;
-  padding: 0;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-}
-.phone article {
-  overflow: auto;
-  flex: 1;
-  margin: 0;
-  border-radius: 0;
-  padding: 12px 8px;
-}
-.phone header {
-  background: #fffcf5;
-  flex: none;
-  padding: calc(6px + env(safe-area-inset-top)) 4px 6px;
-}
-.phone i {
-  width: 76px;
-  margin: 0;
-}
-.phone .status i {
-  width: 40px;
-}
+
 small,
 strong {
   display: block;
 }
-.phone h1 {
-  font-size: 1.35em;
-}
-.phone button {
-  min-height: 60px;
-  padding: 6px;
-  touch-action: manipulation;
-}
-.phone .boxes button {
-  font-size: 0.88em;
-}
-.phone .row {
-  gap: 0;
-}
-.phone .buzz {
-  width: 95%;
-  min-height: 180px;
-  font-size: 2em;
-  border-radius: 28px;
-}
-.phone .cards {
-  width: 100%;
-}
-.phone .cards button {
-  padding: 0;
-}
-.phone section i {
-  margin: auto;
-}
-.phone .hero {
-  width: 100%;
-}
-.phone .hero i {
-  width: 20%;
-}
-@media (orientation: landscape) {
-  .phone header i {
-    width: 44px;
-  }
-  .phone header small,
-  .phone header strong {
-    display: inline;
-    margin-left: 6px;
-  }
-  .phone .cards {
-    max-width: 400px;
-  }
-}
+
 .boxes button.opened:disabled {
   background: #f7daa0;
   color: #653821;
@@ -379,9 +306,7 @@ strong {
 .row > i {
   flex: 0 1 17%;
 }
-.phone .finals {
-  font-size: 18px;
-}
+
 @keyframes reveal {
   from {
     transform: rotateX(85deg);
@@ -431,12 +356,7 @@ article {
 .tv .holiday {
   font-size: 1.85em;
 }
-.phone .holiday img {
-  width: 32px;
-}
-.phone .holiday span {
-  text-wrap: balance;
-}
+
 .boxes .secret {
   display: block;
   font-size: 0.79em;
@@ -495,7 +415,7 @@ article {
   bottom: 8%;
   right: 10%;
 }
-main:not(.phone) .cards button:enabled:hover .card-back {
+main .cards button:enabled:hover .card-back {
   background: #208464;
 }
 .card-front {
@@ -545,10 +465,6 @@ main:not(.phone) .cards button:enabled:hover .card-back {
   }
 }
 .winner i,
-.finale header i {
-  transform-origin: 50% 90%;
-  animation: dance 0.92s ease-in-out infinite;
-}
 .winner:nth-child(even) i {
   animation-delay: -0.46s;
 }
@@ -573,18 +489,6 @@ main:not(.phone) .cards button:enabled:hover .card-back {
   .party {
     display: none;
   }
-}
-
-.phone .memory .status {
-  font-size: 20px;
-  gap: 6px;
-  margin: 6px 0;
-}
-.phone .memory .holiday {
-  margin: 0.22em 0;
-}
-.phone .memory .cards {
-  width: min(100%, max(258px, calc(100dvh - 310px)));
 }
 
 .mixer {
@@ -953,20 +857,7 @@ button.launch:disabled {
 .boxes button.last {
   outline-color: #dc9927;
 }
-.phone .boxes button {
-  height: clamp(78px, 12vh, 110px);
-  padding: 2px;
-}
-.phone .boxes .empty-prize {
-  height: 38px;
-}
-.phone .box-owner,
-.phone .unused-label {
-  font-size: 0.85em;
-}
-.phone .box-value {
-  white-space: nowrap;
-}
+
 .mc .boxes button {
   min-height: 95px;
 }
@@ -996,15 +887,7 @@ button.launch:disabled {
   height: 1.35em;
   font-size: 0.9em;
 }
-.phone .mind-boxes {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-.phone .mind-boxes button {
-  min-height: 82px;
-  font-size: 1.35em;
-}
+
 .team-result {
   background: radial-gradient(ellipse at top, #fff0bf, transparent 72%);
   padding: 1vh 0;
@@ -1054,24 +937,11 @@ button.launch:disabled {
 .lost figure:not(:first-child) img {
   animation: none;
 }
-.phone .cast {
-  padding-top: 1em;
-}
-.phone .cast figure {
-  width: 40%;
-}
-.phone .team-result strong {
-  font-size: 1.2em;
-}
+
 .mood-avatar {
   width: 64px;
   max-height: 72px;
   object-fit: contain;
-}
-@media (orientation: landscape) {
-  .phone .mood-avatar {
-    width: 40px;
-  }
 }
 
 .tv article:has(.jackpot) {
@@ -1164,17 +1034,7 @@ button.launch:disabled {
 .choose-turn {
   color: #a72528;
 }
-.phone .animal-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.phone .animal-grid button {
-  margin: 0;
-  display: grid;
-  justify-items: center;
-  font-size: 1em;
-}
+
 .word-stats {
   display: flex;
   align-items: center;
@@ -1223,38 +1083,7 @@ button.launch:disabled {
   font-size: 0.74em;
   color: #916321;
 }
-.phone .word-buzz {
-  width: 100%;
-  margin: 0;
-  min-height: 48px;
-}
-.phone .word-stats {
-  font-size: 14px;
-  gap: 4px;
-}
-.phone .word-stats span {
-  padding: 4px;
-}
-.phone .word-game {
-  font-size: 16px;
-}
-.phone .clue-grid button {
-  font-size: 15px;
-  min-height: 54px;
-}
-.phone .clue-grid .uncovered span {
-  display: none;
-}
 
-.phone .choose-turn {
-  font-size: 1.05em;
-  word-break: keep-all;
-}
-.phone .entrance p,
-.phone .word p {
-  font-size: 0.85em;
-  word-break: keep-all;
-}
 .word .word-guide {
   word-break: keep-all;
 }
@@ -1295,29 +1124,59 @@ button.launch:disabled {
 .mc .word button {
   padding: 7px 14px;
 }
-.phone .word .word-buzz {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+
+.call-controls {
+  flex-wrap: wrap;
+  margin: 8px auto;
+  padding: 6px;
+  background: #f8e9cc;
+  border-radius: 12px;
 }
-@media (max-width: 360px) {
-  .phone .word .word-stats {
-    font-size: 12px;
+.call-controls button i {
+  width: 32px;
+  height: 32px;
+}
+.mc .cards button:enabled:hover .card-front {
+  outline: 4px solid #ffca48;
+  outline-offset: -4px;
+}
+
+.tv .clue-grid button:disabled:not(.uncovered) {
+  background: #105345;
+  color: white;
+  opacity: 1;
+}
+@media (max-height: 950px) {
+  .mc:has(.playing) {
+    padding: 8px 20px;
+    font-size: 16px;
   }
-  .phone .word .clue-grid button {
-    font-size: 14px;
-    min-height: 44px;
+  .mc .playing {
+    margin: 6px auto;
+    padding: 10px 18px;
   }
-  .phone .word .holiday {
-    font-size: 1.08em;
+  .mc .playing .eyebrow {
+    display: none;
   }
-  .phone .word p {
-    font-size: 14px;
+  .mc .playing h1 {
+    font-size: 1.45em;
+    margin: 0;
   }
-  .phone .word .word-guide {
-    font-size: 15px;
+  .mc .playing h2 {
+    font-size: 1.2em;
+    margin: 4px auto;
   }
-  .phone .word .word-buzz {
-    min-height: 42px;
+  .mc .playing button:not(.clue-grid button, .cards button) {
+    padding: 8px 16px;
+  }
+  .mc .playing .wallet,
+  .mc .playing .status {
+    margin: 4px auto;
+  }
+  .mc .playing #portrait {
+    height: 22vh;
+  }
+  .mc .playing .cards {
+    width: min(100%, 44vh);
   }
 }

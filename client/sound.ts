@@ -8,19 +8,17 @@ export function cue(a: any, b: any): string | undefined {
   const p = b.phase,
     changed = a.phase !== p;
   if (a.stage !== b.stage) {
-    if (a.stage === "SETUP" && b.stage === "PAIR") return "intro";
+    if (a.stage === "SETUP" && b.stage === "AVATAR") return "intro";
     if (b.stage === "RESULT") return "finale";
     if (b.stage === "CLOSED") return;
     return b.stage === "BREAK" ? "finish" : "start";
   }
-  if (b.ready.some((v, i) => v && !a.ready[i])) return "ready";
   if (b.stage === "SETUP") {
     if (b.locked && !a.locked) return "lock";
     if (Object.keys(b.files || {}).length !== Object.keys(a.files || {}).length)
       return "tap";
   }
   if (b.stage === "AVATAR") return b.seats.includes(null) ? "ready" : "lock";
-  if (b.stage === "PRACTICE") return "buzz";
   if (b.stage === "BOX") {
     if (b.n > a.n) {
       const v = b.boxes[b.lastBox];

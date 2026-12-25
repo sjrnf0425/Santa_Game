@@ -31,8 +31,7 @@ function view(actor) {
     ...rest,
     ...wallet(s),
     actor,
-    online: [true, true, true],
-    links: [null, null],
+    tvOnline: true,
     now: Date.now(),
     cleaned: s.stage === "CLOSED",
   };
@@ -40,15 +39,11 @@ function view(actor) {
     Object.assign(v, {
       files: photos,
       locked: !!answers.length,
-      ips: ["127.0.0.1"],
-      lan: "127.0.0.1",
       tv: "preview",
       titleReady: true,
       prizes,
     });
-  if (typeof actor === "number")
-    v.awards = s.awards.filter((a) => a.owner === actor || a.owner === 2);
-  if (s.stage === "QUIZ" && s.phase !== "WAIT" && typeof actor === "string") {
+  if (s.stage === "QUIZ" && s.phase !== "WAIT") {
     const f = photos["q" + s.photo];
     v.image = f.id;
     if (actor === "mc") v.answer = f.answer;
@@ -81,7 +76,7 @@ app.use((req, res, next) => {
   next();
 });
 app.get("/", (_, r) => r.sendFile(resolve("preview/index.html")));
-app.get(["/mc", "/tv", "/dad", "/mom"], (_, r) =>
+app.get(["/mc", "/tv"], (_, r) =>
   r.sendFile(resolve("preview/dist/index.html")),
 );
 app.use(express.static("preview/dist"));
@@ -103,9 +98,7 @@ app.get("/api/media/:id", (req, r) => {
   );
 });
 app.use("/api", (_, r) =>
-  r
-    .status(400)
-    .json({ error: "테스트에서는 샘플 사진과 가상 기기를 사용합니다." }),
+  r.status(400).json({ error: "테스트에서는 샘플 사진을 사용합니다." }),
 );
 app.get("/state", (_, r) =>
   r.json({
@@ -139,13 +132,8 @@ function tick() {
 }
 setInterval(tick, 100);
 io.on("connection", (c) => {
-  const actor = new Map<string, any>([
-    ["mc", "mc"],
-    ["tv", "tv"],
-    ["dad", 0],
-    ["mom", 1],
-  ]).get(c.handshake.auth.role);
-  if (actor === undefined) return c.disconnect();
+  const actor = c.handshake.auth.role;
+  if (actor !== "mc" && actor !== "tv") return c.disconnect();
   c.data.actor = actor;
   c.emit("snapshot", view(actor));
   c.on("command", (cmd, ack) => {

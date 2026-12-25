@@ -3,7 +3,6 @@ import { cue } from "./sound.ts";
 const base = {
   id: "family",
   revision: 1,
-  ready: [true, true],
   n: 0,
   stage: "BOX",
   phase: "PICK",

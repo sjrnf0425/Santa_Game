@@ -6,11 +6,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+const misses = process.argv.includes("--miss");
+const port = misses ? 49175 : 49173;
 let now = Date.now(),
   dir = mkdtempSync(join(tmpdir(), "santa-"));
 let latestAddress = "";
 let app = start(
-  49173,
+  port,
   dir,
   () => now,
   (n) => n - 1,
@@ -18,7 +20,7 @@ let app = start(
     latestAddress = address;
   },
 );
-let browser, mc, tv, dad, mom;
+let browser, mc, tv;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tick = async (n) => {
   now += n * 1000;
@@ -56,9 +58,15 @@ try {
     return p;
   }
   mc = await page(1400, 900);
-  tv = await page(1280, 720);
-  dad = await page(320, 640);
-  mom = await page(390, 800);
+  async function openScreen(width = 1280, height = 720) {
+    const popup = mc.context().waitForEvent("page", { timeout: 8000 });
+    await mc.getByRole("button", { name: /^TV 열기/ }).click();
+    tv = await popup;
+    tv.setDefaultTimeout(8000);
+    await tv.setViewportSize({ width, height });
+    await tv.waitForFunction(() => !!sessionStorage.tv);
+    assert.notEqual(new URL(tv.url()).origin, new URL(mc.url()).origin);
+  }
   // Observe actual Web Audio buffer starts, including across an MC reload.
   await mc.addInitScript(() => {
     window.started = [];
@@ -107,14 +115,13 @@ try {
   assert.equal(await heard("gift"), 1);
   let path = "/api/rooms/" + roomId;
   let api = new URL(path, app.url).href;
-  let ip = await mc.locator("nav select").inputValue();
-  let invite = () =>
-    mc.request.post(api + "/invites", { data: { ip, slot: 0 } });
-  assert.equal((await invite()).status(), 400);
-  let tvUrl;
-  await mc.evaluate(() => {
-    window.open = (url) => (window.tvUrl = url);
-  });
+  for (const route of ["/join", "/play"])
+    assert.equal(
+      (await mc.request.get(new URL(route, app.url).href)).status(),
+      404,
+    );
+  for (const endpoint of [new URL("/api/join", app.url).href, api + "/invites"])
+    assert.equal((await mc.request.post(endpoint)).status(), 404);
 
   await mc.locator("summary").click();
   for (let q of await mc
@@ -186,9 +193,7 @@ try {
   assert(await startButton.isDisabled());
   if (process.env.SANTA_PREVIEW)
     await mc.screenshot({ path: join(process.env.SANTA_PREVIEW, "setup.png") });
-  await host("TV 열기");
-  tvUrl = await mc.evaluate(() => window.tvUrl);
-  await tv.goto(tvUrl);
+  await openScreen();
   await see(mc, "TV 타이틀 표시 완료");
   assert.equal(await tv.locator("article .title-board img").count(), 7);
   assert.equal(
@@ -209,45 +214,9 @@ try {
   await tv.setViewportSize({ width: 1280, height: 720 });
   assert.equal(await tv.locator(".animal-grid").count(), 0);
   assert.equal(await heard("intro"), 0);
-  let urls = [];
-  mc.on("response", async (r) => {
-    if (r.url().endsWith("/invites") && r.ok()) urls.push((await r.json()).url);
-  });
   await host("시작");
-  await tv.locator(".qr").nth(1).waitFor();
-  await fit(tv);
-  let original = urls[0];
-  const redeem = (url) =>
-    dad.request.post(url.split("/join")[0] + "/api/join", {
-      data: { token: url.split("#")[1] },
-    });
-  let expiring = (await (await invite()).json()).url;
-  assert.equal((await redeem(original)).status(), 400);
-  await tick(301);
-  assert.equal((await redeem(expiring)).status(), 400);
-  let fresh = [
-    (await (await invite()).json()).url,
-    (
-      await (
-        await mc.request.post(api + "/invites", { data: { ip, slot: 1 } })
-      ).json()
-    ).url,
-  ];
-  urls = fresh;
-  for (let [i, page] of [dad, mom].entries()) {
-    await page.goto(urls[i]);
-    await click(page, "맞아요 · 준비 완료");
-    await fit(page);
-    assert.equal(
-      (
-        await page.request.post(urls[i].split("/join")[0] + "/api/join", {
-          data: { token: urls[i].split("#")[1] },
-        })
-      ).status(),
-      400,
-    );
-  }
-  for (const page of [mc, tv, dad, mom]) {
+  await see(tv, "아빠 차례");
+  for (const page of [mc, tv]) {
     const font = await page.evaluate(async () => {
       const loaded = await document.fonts.load(
         '400 20px "Noto Sans KR"',
@@ -265,42 +234,29 @@ try {
       font[0] > 0 && font[1].includes("Noto Sans KR") && font[2] === "400",
     );
     if (page !== mc)
-      assert.equal((await page.request.get(api + "/choices")).status(), 403);
-  }
-  console.log("pair, restricted answers and Korean font OK");
-  const peers = await Promise.all(
-    [dad, mom].map(async (page, i) => {
-      const { value } = (await page.context().cookies()).find(
-        (c) => c.name === "seat",
+      assert.equal(
+        (
+          await page.request.get(new URL(path + "/choices", tv.url()).href)
+        ).status(),
+        403,
       );
-      const c = io(new URL(urls[i]).origin, {
-        forceNew: true,
-        transports: ["websocket"],
-        extraHeaders: { Cookie: "seat=" + value },
-        reconnection: false,
-      });
-      const peer = { c, state: null };
-      c.on("snapshot", (v) => (peer.state = v));
-      await new Promise((r) => c.once("snapshot", r));
-      assert.equal(peer.state.actor, i);
-      return peer;
-    }),
-  );
-  await dad.setViewportSize({ width: 640, height: 320 });
-  await fit(dad);
-  await dad.setViewportSize({ width: 320, height: 640 });
-  await host("캐릭터 선택 시작");
+  }
+  console.log("MC only, restricted answers and Korean font OK");
+  const peer = io(new URL(tv.url()).origin, {
+    auth: { role: "tv", key: await tv.evaluate(() => sessionStorage.tv) },
+    transports: ["websocket"],
+    reconnection: false,
+  });
+  let publicState;
+  peer.on("snapshot", (v) => (publicState = v));
+  await new Promise((r) => peer.once("snapshot", r));
+  assert.equal(publicState.actor, "tv");
   await see(tv, "오늘의 주인공");
   assert.equal(await heard("intro"), 1);
   await fit(tv);
-  assert(
-    await mom.getByRole("button", { name: "곰", exact: true }).isDisabled(),
-  );
-  assert(
-    await mc.getByRole("button", { name: "곰", exact: true }).isDisabled(),
-  );
-  await see(dad, "아빠 차례예요");
-  await click(dad, "곰");
+  assert.equal(await tv.locator(".animal-grid button:enabled").count(), 0);
+  assert(await mc.getByRole("button", { name: "본게임 시작" }).isDisabled());
+  await host("곰");
   for (const page of [mc, tv])
     assert.equal(
       await page
@@ -312,21 +268,17 @@ try {
     await mc.screenshot({
       path: join(process.env.SANTA_PREVIEW, "selection.png"),
     });
-  await wait(780);
-  await see(mom, "엄마 차례예요");
-  await click(mom, "토끼");
+  await mc.bringToFront();
+  await mc.locator(".animal-grid .pop").waitFor({ state: "detached" });
+  await see(tv, "엄마 차례");
+  await host("토끼");
   assert.equal(await mc.locator(".animal-grid .pop").count(), 1);
   assert.equal(await mc.locator(".animal-grid .chosen").count(), 2);
   assert.equal(await heard("intro"), 1);
   console.log("title, transition and character selection OK");
-  await host("연습 시작");
-  await click(dad, "정답!");
-  await click(mom, "정답!");
   await host("본게임 시작");
   await host("엄마 먼저");
   await fit(tv);
-  await fit(dad);
-  const misses = process.argv.includes("--miss");
   const capture = async (page, name) => {
     if (process.env.SANTA_PREVIEW)
       await page.screenshot({
@@ -337,16 +289,15 @@ try {
   await capture(mc, "mc-box");
   assert.equal(await mc.locator(".boxes .secret").count(), 9);
   assert.equal(await tv.locator(".boxes .secret").count(), 0);
-  assert.equal(await dad.locator(".boxes button").count(), 9);
-  assert(!("prizes" in peers[0].state));
+  assert.equal(await tv.locator(".boxes button:enabled").count(), 0);
+  assert(!("prizes" in publicState));
   await see(mc, "30,000원");
   for (let i = 0; i < 6; i++) {
-    let a = i % 2 ? dad : mom;
-    await a
+    await mc
       .locator(".boxes button")
       .nth(misses && i === 0 ? 0 : i + 3)
       .click();
-    await click(a, "상자 열기");
+    await host("상자 열기");
   }
   await wait(650);
   assert.equal(await tv.locator(".unclaimed").count(), 3);
@@ -354,27 +305,28 @@ try {
   assert.equal(await tv.locator(".empty-prize").count(), 2);
   assert.equal(await heard("empty"), misses ? 1 : 0);
   await fit(tv);
-  await fit(dad);
   await capture(tv, "box-result");
-  await capture(dad, "box-phone");
   await next();
   for (let i = 0; i < 10; i++) {
     await host("문제 열기");
-    await see(tv, "버저를 누르세요");
+    await see(tv, "먼저 정답을 외쳐 주세요!");
     if (!i) {
       await host("예비 사진 교체");
-      await see(tv, "버저를 누르세요");
-      assert(!(await dad.locator("body").innerText()).includes("answer"));
-      await click(mom, "정답!");
+      await see(tv, "먼저 정답을 외쳐 주세요!");
+      assert(!(await tv.locator("body").innerText()).includes("answer"));
+      await host("엄마 지목");
       await tick(5);
       await host("오답");
       await host("확정");
-      await click(dad, "정답!");
+      await host("아빠 지목");
       await host("오답");
       await host("확정");
-      await see(tv, "버저를 누르세요");
-      assert(!("answer" in peers[1].state));
-      assert(await mom.getByRole("button", { name: "정답!" }).isEnabled());
+      await see(tv, "먼저 정답을 외쳐 주세요!");
+      assert(!("answer" in publicState));
+      assert.equal(
+        await mc.locator(".call-controls button:enabled").count(),
+        2,
+      );
     }
     if (i === 2 && misses) {
       mc.once("dialog", (d) => d.accept());
@@ -383,39 +335,30 @@ try {
       continue;
     }
     if (i === 1) {
-      await wait(80);
-      const { id, windowId, roundId, revision } = peers[0].state;
       assert(
         !(
-          "answer" in peers[0].state ||
-          "photos" in peers[0].state ||
-          "answers" in peers[0].state ||
-          "image" in peers[0].state
+          "answer" in publicState ||
+          "answers" in publicState ||
+          "photos" in publicState
         ),
       );
-      const buzz = (n) => ({
+      const { id, roundId, revision } = publicState;
+      const ack = await peer.timeout(3000).emitWithAck("command", {
         roomId: id,
-        windowId,
         roundId,
         revision,
-        action: "buzz",
-        cmdId: "simultaneous-" + n,
+        action: "call",
+        payload: 0,
+        cmdId: "blocked-tv-call",
       });
-      const emit = (n) =>
-        peers[n % 2].c.timeout(3000).emitWithAck("command", buzz(n));
-      const acks = await Promise.all(
-        Array.from({ length: 22 }, (_, n) => emit(n)),
-      );
-      assert.equal(acks.filter((a) => a.ok).length, 1);
-      const win = acks.findIndex((a) => a.ok);
-      assert.deepEqual(await emit(win), acks[win]);
-      console.log("simultaneous buzz and replay OK");
-    } else await click(dad, "정답!");
+      assert.equal(ack.ok, false);
+    }
+    await host("아빠 지목");
     await host("정답");
     await host("확정");
     await next();
   }
-  peers.forEach(({ c }) => c.disconnect());
+  peer.disconnect();
   assert.equal(await heard("music"), 1);
   for (const name of ["buzz", "gift", "jackpot", "wrong", "retry", "right"])
     assert((await heard(name)) > 0, name);
@@ -425,49 +368,44 @@ try {
     await see(tv, q + 1 + " / 5");
     const answer = ["크리스마스 트리", "눈사람", "루돌프", "케이크", "캐롤"][q];
     await see(mc, "MC 전용 정답 · " + answer);
-    for (const page of [dad, mom, tv]) {
-      assert.equal(await page.locator(".clue-grid button").count(), 10);
-      assert(!(await page.locator("body").innerText()).includes(answer));
-    }
-    const chooser = q % 2 ? mom : dad;
-    await chooser.locator(".clue-grid button").nth(4).click();
+    assert.equal(await tv.locator(".clue-grid button:disabled").count(), 10);
+    assert(!(await tv.locator("body").innerText()).includes(answer));
+    await mc.locator(".clue-grid button").nth(4).click();
     await tv.locator(".uncovered").waitFor();
     assert.equal(await tv.locator(".uncovered").count(), 1);
     if (!q) {
-      await click(dad, "정답!");
+      await host("아빠 지목");
       await host("오답");
       await host("확정");
-      await see(tv, "엄마만 버저를 눌러 주세요");
-      assert(await dad.locator(".word-buzz").isDisabled());
-      assert(await mom.locator(".word-buzz").isEnabled());
-      assert.equal(await mom.locator(".clue-grid button:enabled").count(), 0);
-      await click(mom, "정답!");
+      await see(tv, "엄마 우선 답변 기회");
+      assert(await mc.getByRole("button", { name: "아빠 지목" }).isDisabled());
+      assert(await mc.getByRole("button", { name: "엄마 지목" }).isEnabled());
+      assert.equal(await mc.locator(".clue-grid button:enabled").count(), 0);
+      await host("엄마 지목");
       await host("오답");
       await host("확정");
       for (let k = 1; k < 6; k++)
-        await (k % 2 ? mom : dad)
+        await mc
           .locator(".clue-grid button")
           .nth((4 + k) % 10)
           .click();
       assert.equal(await tv.locator(".uncovered").count(), 6);
       await fit(tv);
     }
-    await click(chooser, "정답!");
+    await host(q % 2 ? "엄마 지목" : "아빠 지목");
     await host("정답");
     await host("확정");
     await see(tv, answer + " ·");
     await next();
   }
-  console.log("word clues and open buzzer OK");
+  console.log("word clues and speaker priority OK");
   await host("기억력 게임 준비");
   await host("10초 미리보기");
   await fit(tv);
   const media = await tv.locator(".cards img").first().getAttribute("src");
-  for (const page of [tv, dad, mom]) {
-    assert.equal(await page.getByText("카드 섞기").count(), 0);
-  }
+  assert.equal(await tv.getByText("카드 섞기").count(), 0);
   const shuffleCards = async () => {
-    const screens = [mc, tv, dad, mom];
+    const screens = [mc, tv];
     await host("카드 섞기");
     await Promise.all(
       screens.map((page) =>
@@ -497,8 +435,7 @@ try {
   const shuffled = await order(tv);
   assert.equal(shuffled.length, 16);
   assert(!shuffled[0].endsWith(media));
-  for (const page of [mc, dad, mom])
-    assert.deepEqual(await order(page), shuffled);
+  assert.deepEqual(await order(mc), shuffled);
   await tv.setViewportSize({ width: 1920, height: 1080 });
   await fit(tv);
   await tick(10);
@@ -508,10 +445,10 @@ try {
   await shuffleCards();
   assert.notDeepEqual(await order(mc), shuffled);
   assert.equal((await order(mc)).length, 16);
-  for (const page of [tv, dad, mom]) assert.deepEqual(await order(page), []);
+  assert.deepEqual(await order(tv), []);
+  assert.equal(await tv.locator(".cards button:enabled").count(), 0);
   for (let attempt = 0; attempt < (misses ? 16 : 8); attempt++) {
     const i = misses && attempt > 0 ? Math.max(1, attempt - 8) : attempt;
-    let [a, b] = attempt % 2 ? [mom, dad] : [dad, mom];
     if (i === 5) {
       await host("힌트 보기 · 3초");
       await see(tv, "전체 힌트");
@@ -519,19 +456,19 @@ try {
       await tick(3);
       await wait(300);
     }
-    await a.locator(".cards button").nth(i).click();
+    await mc.locator(".cards button").nth(i).click();
     await wait(100);
     if (i === 0) {
-      let card = await dad.locator(".cards img").first().getAttribute("src");
-      await dad.reload();
+      let card = await tv.locator(".cards img").first().getAttribute("src");
+      await tv.reload();
       await see(mc, "재개");
-      await see(dad, "일시정지");
-      const phoneUrls = [dad.url(), mom.url()];
+      await see(tv, "일시정지");
       app.close();
       // Close stale reconnect loops before opening the saved room on the same port.
-      await Promise.all([dad, mom, tv, mc].map(page => page.goto("about:blank")));
+      await tv.close();
+      await mc.goto("about:blank");
       app = start(
-        49173,
+        port,
         dir,
         () => now,
         (n) => n - 1,
@@ -543,32 +480,22 @@ try {
           document.body.innerText.includes("재개") &&
           !document.body.innerText.includes("연결 복구 중"),
       );
-      await mc.evaluate(() => {
-        window.open = (url) => (window.tvUrl = url);
-      });
-      await mc.locator("nav button").first().click();
-      await tv.goto(await mc.evaluate(() => window.tvUrl));
+      await openScreen(1920, 1080);
       await tv.waitForFunction(
         () => !location.hash && document.body.innerText.includes("일시정지"),
       );
-      await dad.goto(phoneUrls[0]);
-      await mom.goto(phoneUrls[1]);
-      await see(dad, "일시정지");
-      await see(mom, "일시정지");
       await see(tv, "일시정지");
       assert.equal(
-        await dad.locator(".cards img").first().getAttribute("src"),
+        await tv.locator(".cards img").first().getAttribute("src"),
         card,
       );
-      await see(mc, "아빠 ●");
-      await see(mc, "엄마 ●");
       await see(mc, "TV 열기 ✓");
       await host("재개");
-      await see(mc, "카드를 고르세요");
+      await see(mc, "카드 번호를 말해 주세요");
       await mc.locator(".alert").waitFor({ state: "hidden" });
     }
-    await b.locator(".cards button").nth(i).locator(".revealed").waitFor();
-    await b
+    await tv.locator(".cards button").nth(i).locator(".revealed").waitFor();
+    await mc
       .locator(".cards button")
       .nth(misses && i === 1 ? 10 : i + 8)
       .click();
@@ -587,12 +514,7 @@ try {
     if (i === 3) {
       await wait(550);
       await capture(tv, "tv-cards");
-      await capture(dad, "phone");
-      assert(
-        await dad
-          .locator(".cards")
-          .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
-      );
+      await capture(mc, "mc-cards");
     }
   }
   assert.equal(await tv.locator(".cards .revealed").count(), 16);
@@ -603,8 +525,8 @@ try {
   console.log("memory OK");
   async function verifyResult(sport) {
     await wait(600);
-    for (const page of [tv, mc, mom, dad]) {
-      const count = (page === mom || page === dad ? 1 : 2) + (misses ? 1 : 0);
+    for (const page of [tv, mc]) {
+      const count = 2 + (misses ? 1 : 0);
       assert.equal(await page.locator(".team-result .cast img").count(), count);
       assert.equal(
         await page.locator(".verdict").getAttribute("alt"),
@@ -614,21 +536,23 @@ try {
       await see(page, misses ? "공동 상금 30,000원" : "공동 상금 90,000원");
     }
     await fit(tv);
-    await fit(dad);
     await capture(tv, sport + "-tv");
-    await capture(dad, sport + "-phone");
+    await capture(mc, sport + "-mc");
   }
   for (let i = 0; i < 5; i++) {
-    await host("딸 모드 전환");
+    await host("보물 숨기기");
     await host(misses ? "🎁 4" : "🎁 1");
     await host("숨기기 확정");
     await tick(20);
-    let a = i % 2 ? mom : dad;
-    await click(a, "🎁 1");
-    await click(a, "🎁 2");
-    assert.equal(await a.locator(".mind-boxes [aria-pressed=true]").count(), 2);
-    if (!i) await capture(a, "mind-pick");
-    await click(a, "두 칸 확정");
+    assert.equal(await tv.locator(".mind-boxes button:enabled").count(), 0);
+    await host("🎁 1");
+    await host("🎁 2");
+    assert.equal(
+      await mc.locator(".mind-boxes [aria-pressed=true]").count(),
+      2,
+    );
+    if (!i) await capture(mc, "mind-pick");
+    await host("두 칸 확정");
     if (i === 4) await verifyResult("mind");
     await next();
   }
@@ -646,9 +570,8 @@ try {
       await choice(1, 1).click();
       await host("변경 저장");
     }
-    let a = i % 2 ? mom : dad;
-    await a.getByRole("button", { name: i < 2 ? /^B ·/ : /^A ·/ }).click();
-    await click(a, "확정");
+    await mc.getByRole("button", { name: i < 2 ? /^B ·/ : /^A ·/ }).click();
+    await host("확정");
     if (i < 2) await see(tv, "딸 B · 부모님 B · 일치");
     if (i === 6) {
       await see(tv, "7문제 중");
@@ -671,7 +594,7 @@ try {
     ),
   );
   assert.equal(await tv.locator(".party span").count(), 84);
-  assert.equal(await dad.locator(".winner i").count(), 1);
+  assert.equal(await mc.locator(".winner i").count(), 2);
   await fit(tv);
   mc.once("dialog", (d) => d.accept());
   assert.equal(await heard("finale"), 1);
@@ -688,7 +611,7 @@ try {
   await see(mc, "지난 지급액");
   console.log(misses ? "410000 OK" : "495000 OK");
 } catch (e) {
-  for (let a of [mc, tv, dad, mom])
+  for (let a of [mc, tv])
     if (a)
       console.log(
         (

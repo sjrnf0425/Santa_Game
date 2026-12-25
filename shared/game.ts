@@ -2,7 +2,7 @@ import { words } from "./words.ts";
 import { MEMORY_ATTEMPTS } from "./memory.ts";
 import { randomInt, randomUUID } from "node:crypto";
 export const stages =
-  "SETUP PAIR AVATAR PRACTICE BOX QUIZ WORD BREAK MEMORY MIND PREDICT RESULT CLOSED".split(
+  "SETUP AVATAR BOX QUIZ WORD BREAK MEMORY MIND PREDICT RESULT CLOSED".split(
     " ",
   );
 export const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -17,8 +17,6 @@ export function fresh() {
     phase: "WAIT",
     turn: null,
     seats: [null, null],
-    ready: [false, false],
-    practice: [false, false],
     awards: [],
     wins: [],
     scores: [0, 0],
@@ -27,7 +25,6 @@ export function fresh() {
     mode: "host",
     paused: false,
     deadline: null,
-    windowId: null,
     roundId: randomUUID(),
     n: 0,
   };
@@ -51,9 +48,7 @@ export function play(
   rand = randomInt,
 ) {
   const { stage: g, phase: p, n, turn: t } = s,
-    host = actor === "mc",
-    player = [0, 1].includes(actor),
-    mine = player && actor === t;
+    host = actor === "mc";
   const at = (stage, phase?) => g === stage && (!phase || p === phase);
   const valid = (i, k) => Number.isInteger(i) && i >= 0 && i < k;
   const award = (owner, won, unit = n) => {
@@ -68,7 +63,6 @@ export function play(
   const phase = (name, seconds = 0) => {
     s.phase = name;
     s.deadline = seconds ? now + seconds * 1000 : null;
-    s.windowId = randomUUID();
   };
   const shuffle = (a) => {
     for (let i = a.length - 1; i; i--) {
@@ -131,7 +125,7 @@ export function play(
     check(
       host &&
         !s.paused &&
-        stages.indexOf(g) >= 3 &&
+        stages.indexOf(g) >= stages.indexOf("BOX") &&
         !["RESULT", "CLOSED"].includes(g),
     );
     s.left = s.deadline === null ? null : Math.max(0, s.deadline - now);
@@ -143,14 +137,6 @@ export function play(
     check(host && s.paused);
     s.paused = false;
     s.deadline = s.left === null ? null : now + s.left;
-    s.windowId = randomUUID();
-    return;
-  }
-  if (action === "ready") {
-    check(
-      player && !s.ready[actor] && (["PAIR", "AVATAR"].includes(g) || s.paused),
-    );
-    s.ready[actor] = true;
     return;
   }
   if (action === "reviseAnswers") {
@@ -189,59 +175,53 @@ export function play(
     return;
   }
   check(!s.deadline || now < s.deadline, "TIMEOUT");
-  if (action === "buzz") {
-    check(player, "FORBIDDEN");
-    if (at("PRACTICE")) {
-      check(!s.practice[actor]);
-      s.practice[actor] = true;
-      return;
-    }
-    if (
-      at("WORD", "CLUE") ||
-      (at("WORD", "RETRY") && actor === s.wordPriority)
-    ) {
-      s.speaker = actor;
-      phase("SPEAK", 5);
-      return;
-    }
-    check(at("QUIZ") && (p === "OPEN" || (p === "RETRY" && mine)), "LOCKED");
-    s.turn = actor;
-    phase("SPEAK", 5);
-    return;
-  }
   if (action === "shown") {
     check(actor === "tv" && at("QUIZ", "LOADING"), "FORBIDDEN");
     phase("OPEN", 12);
     return;
   }
+  check(host, "FORBIDDEN");
+  if (action === "call") {
+    check(valid(x, 2));
+    if (at("WORD")) {
+      check(p === "CLUE" || (p === "RETRY" && x === s.wordPriority), "LOCKED");
+      s.speaker = x;
+    } else {
+      check(
+        at("QUIZ") && (p === "OPEN" || (p === "RETRY" && x === t)),
+        "LOCKED",
+      );
+      s.turn = x;
+    }
+    phase("SPEAK", 5);
+    return;
+  }
   if (action === "assign") {
     check(
-      player &&
-        at("AVATAR") &&
-        s.ready[actor] &&
-        actor === s.seats.indexOf(null) &&
+      at("AVATAR") &&
+        s.seats.includes(null) &&
         valid(x, 4) &&
         !s.seats.includes(x),
     );
-    s.seats[actor] = x;
+    s.seats[s.seats.indexOf(null)] = x;
     return;
   }
   if (action === "clue") {
     check(
-      mine &&
+      valid(t, 2) &&
         at("WORD", "CLUE") &&
-        s.clueCounts[actor] < 3 &&
+        s.clueCounts[t] < 3 &&
         valid(x, words[n].clues.length) &&
         !s.revealed.includes(x),
     );
     s.revealed.push(x);
-    s.clueCounts[actor]++;
-    s.turn = s.revealed.length === 6 ? null : 1 - actor;
+    s.clueCounts[t]++;
+    s.turn = s.revealed.length === 6 ? null : 1 - t;
     phase("CLUE");
     return;
   }
-  if (player) {
-    check(mine, "FORBIDDEN");
+  if (["box", "flip", "two", "predict"].includes(action)) {
+    check(valid(t, 2));
     if (action === "box" && at("BOX", "PICK")) {
       check(valid(x, s.boxes.length) && s.boxes[x] === null);
       s.lastBox = x;
@@ -302,7 +282,6 @@ export function play(
     } else check(false, "LOCKED");
     return;
   }
-  check(host, "FORBIDDEN");
   switch (action) {
     case "lock":
       check(
@@ -428,7 +407,7 @@ export function play(
           s.answers.length === 7 &&
           Object.keys(s.photos).length === 20,
       );
-      enter("PAIR");
+      enter("AVATAR");
       break;
     case "giveup":
       if (g === "WORD") {
@@ -441,14 +420,8 @@ export function play(
     // MC confirms both players have withdrawn. Advance without awarding points.
     // fall through
     case "next":
-      if (g === "PAIR") {
-        check(s.ready.every(Boolean));
-        enter("AVATAR");
-      } else if (g === "AVATAR") {
-        check(s.ready.every(Boolean) && !s.seats.includes(null));
-        enter("PRACTICE");
-      } else if (g === "PRACTICE") {
-        check(s.practice.every(Boolean));
+      if (g === "AVATAR") {
+        check(!s.seats.includes(null));
         enter("BOX");
         s.prizes = shuffle(
           [0, 0, 5, 5, 10, 10, 15, 15, 30].map((i) => i * 1000),

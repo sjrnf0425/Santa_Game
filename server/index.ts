@@ -3,13 +3,11 @@ import express from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { DatabaseSync } from "node:sqlite";
-import { networkInterfaces } from "node:os";
 import { randomBytes, createHash, randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import multer from "multer";
 import sharp from "sharp";
-import QR from "qrcode";
 import { fresh, play, wallet, check, stages } from "../shared/game.ts";
 import { pathToFileURL } from "node:url";
 
@@ -34,35 +32,29 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     local = (r) =>
       ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(r.socket.remoteAddress);
   const valid = (r) =>
-    !r.headers.origin || r.headers.origin === "http://" + r.headers.host;
+    local(r) &&
+    (!r.headers.origin || r.headers.origin === "http://" + r.headers.host);
   const io = new Server(http, { allowRequest: (r, cb) => cb(null, valid(r)) });
   const token = () => randomBytes(32).toString("hex"),
     hash = (v) =>
       createHash("sha256")
         .update(v || "")
         .digest("hex");
-  const ips = Object.values(networkInterfaces())
-    .flat()
-    .filter((i) => i.family === "IPv4" && !i.internal)
-    .map((i) => i.address);
   const tv = token();
   let login = token();
   const loginURL = () => "http://127.0.0.1:" + port + "/mc#" + login;
   let mc = "",
     lastRequest = -Infinity,
-    links = [null, null],
-    lan = ips[0],
     online = new Map();
   const cookie = (r) =>
     hash(r.headers.cookie?.match(/(?:^|; *)seat=([a-f0-9]+)/)?.[1]);
   const isMC = (r) => local(r) && mc && cookie(r) === mc;
-  const seat = (r) => s?.sessions?.indexOf(cookie(r)) ?? -1;
   const active = () =>
     s &&
-    stages.indexOf(s.stage) >= 3 &&
+    stages.indexOf(s.stage) >= stages.indexOf("BOX") &&
     !["RESULT", "CLOSED"].includes(s.stage);
   const connected = (a) => [...online.values()].includes(a);
-  const all = () => ["tv", 0, 1].every(connected);
+  const all = () => ["mc", "tv"].every(connected);
   function save(next, cmd?, who?, ack?) {
     db.exec("BEGIN");
     try {
@@ -96,7 +88,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
   function view(a) {
     const base = {
       actor: a,
-      online: [0, 1, "tv"].map(connected),
+      tvOnline: connected("tv"),
       now: clock(),
     };
     if (!s) return base;
@@ -107,8 +99,6 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
       prizes,
       lastPayout,
       photos,
-      sessions,
-      invites,
       photo,
       mode,
       ...pub
@@ -116,8 +106,6 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     const v: any = { ...base, ...pub, ...wallet(s) };
     if (a === "mc")
       Object.assign(v, {
-        ips,
-        lan,
         mode,
         locked: !!answers.length,
         lastPayout,
@@ -126,13 +114,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
         files: s.stage === "SETUP" ? photos : {},
         tv,
       });
-    if (typeof a === "number")
-      v.awards = s.awards.filter((x) => x.owner === a || x.owner === 2);
-    if (a === "mc" || a === "tv")
-      v.links = links.map((l, i) =>
-        !sessions[i] && l?.expiresAt > clock() ? l : null,
-      );
-    if (s.stage === "QUIZ" && s.phase !== "WAIT" && typeof a !== "number") {
+    if (s.stage === "QUIZ" && s.phase !== "WAIT") {
       v.image = photos["q" + photo].id;
       if (a === "mc") v.answer = photos["q" + photo].answer;
     }
@@ -164,6 +146,18 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     if (active() && !s.paused)
       update((d) => play(d, "mc", "pause", null, clock()));
   }
+  // Retire phone credentials and resume old pre-game saves at character selection.
+  if (s) {
+    for (const k of ["sessions", "invites", "ready", "practice", "windowId"])
+      delete s[k];
+    if (["PAIR", "PRACTICE"].includes(s.stage))
+      Object.assign(s, {
+        stage: "AVATAR",
+        phase: "WAIT",
+        paused: false,
+        deadline: null,
+      });
+  }
   // A save from the retired round resumes at prediction, preserving all prior awards.
   if (s?.stage === "SHOT") {
     update((d) => {
@@ -192,13 +186,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
       save(s);
     }
   }, 1000);
-  let timer = setInterval(() => {
-    tick();
-    if (links.some((l) => l && l.expiresAt <= clock())) {
-      links = links.map((l) => (l?.expiresAt > clock() ? l : null));
-      send();
-    }
-  }, 80);
+  const timer = setInterval(tick, 80);
   io.on("connection", (c) => {
     let r = c.request,
       b = c.handshake.auth;
@@ -207,7 +195,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
         ? "tv"
         : b.role === "mc" && isMC(r)
           ? "mc"
-          : seat(r);
+          : -1;
     if (a === -1) return c.disconnect(true);
     online.set(c, a);
     c.on("title.shown", (id) => {
@@ -248,36 +236,17 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
           return reply(JSON.parse(prev.ack));
         }
         const now = clock();
-        if (
-          cmd.action === "buzz" &&
-          cmd.windowId === s.windowId &&
-          s.deadline &&
-          now >= s.deadline
-        ) {
-          tick();
-          check(false, "TIMEOUT");
-        }
         tick();
-        check(
-          cmd.action === "buzz"
-            ? cmd.windowId === s.windowId
-            : cmd.revision === s.revision,
-          "STALE",
-        );
+        check(cmd.revision === s.revision, "STALE");
         check(cmd.roundId === s.roundId, "STALE");
         if (cmd.action === "start")
           check(a === "mc" && titleScreens.size > 0, "LOCKED");
         if (
           cmd.action === "resume" ||
-          (cmd.action === "next" && ["PAIR", "AVATAR"].includes(s.stage))
+          (cmd.action === "next" && s.stage === "AVATAR")
         )
-          check(all() && s.ready.every(Boolean), "LOCKED");
+          check(all(), "LOCKED");
         let d = structuredClone(s);
-        if (cmd.action === "reset") {
-          check(a === "mc" && !s.sessions.some(Boolean));
-          d.invites = [null, null];
-          links = [null, null];
-        }
         play(d, a, cmd.action, cmd.payload, now, rand);
         d.revision++;
         d.savedAt = now;
@@ -298,10 +267,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
   });
   app.use(express.json(), (r, res, next) => {
     res.set("Cache-Control", "no-store");
-    if (
-      !valid(r) ||
-      !["127.0.0.1", "127.0.0.2", "localhost", ...ips].includes(r.hostname)
-    )
+    if (!valid(r) || !["127.0.0.1", "localhost"].includes(r.hostname))
       return res.sendStatus(403);
     next();
   });
@@ -345,21 +311,6 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     }
     res.json({ connected: false });
   });
-  app.post("/api/join", (r, res) => {
-    check(s && typeof r.body.token === "string");
-    let i = s.invites.findIndex(
-      (l) => l?.hash === hash(r.body.token) && clock() < l.expiresAt,
-    );
-    check(i >= 0 && seat(r) === -1);
-    let k = token();
-    links[i] = null;
-    update((d) => {
-      d.invites[i] = null;
-      d.sessions[i] = hash(k);
-    });
-    grant(res, k);
-    res.json({ slot: i });
-  });
   app.post("/api/tv", (r, res) => {
     if (!local(r) || r.body?.key !== tv)
       return res.status(401).json({
@@ -379,7 +330,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
         ? "tv"
         : isMC(r)
           ? "mc"
-          : seat(r);
+          : -1;
     if (a === -1 || !s) return res.sendStatus(403);
     let v = view(a),
       id = r.params.id;
@@ -398,15 +349,11 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
   );
   app.post("/api/rooms", (r, res) => {
     if (s && !s.cleaned) return res.json({ roomId: s.id });
-    for (let [c, a] of online) if (typeof a === "number") c.disconnect(true);
-    links = [null, null];
     titleScreens.clear();
     const lastPayout = s?.cleaned ? wallet(s).payoutBySeat : null;
     save({
       ...fresh(),
       lastPayout,
-      sessions: [null, null],
-      invites: [null, null],
     });
     send();
     res.json({ roomId: s.id });
@@ -423,31 +370,6 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     )
       return res.sendStatus(409);
     res.json({ answers: s.answers });
-  });
-  app.post("/api/rooms/:id/invites", async (r, res) => {
-    const { slot: i, ip } = r.body;
-    check(
-      [0, 1].includes(i) &&
-        ips.includes(ip) &&
-        (["PAIR", "AVATAR"].includes(s.stage) || active()),
-    );
-    const k = token(),
-      url = "http://" + ip + ":" + port + "/join#" + k,
-      expiresAt = clock() + 300000;
-    const qr = await QR.toDataURL(url, { width: 360 });
-    check(
-      s.id === r.params.id &&
-        (["PAIR", "AVATAR"].includes(s.stage) || active()),
-    );
-    lan = ip;
-    for (let [c, a] of online) if (a === i) c.disconnect(true);
-    links[i] = { url, qr, expiresAt };
-    update((d) => {
-      d.sessions[i] = null;
-      d.ready[i] = false;
-      d.invites[i] = { hash: hash(k), expiresAt };
-    });
-    res.json({ url, expiresAt });
   });
   const setup = (r) => check(s.stage === "SETUP" && s.id === r.params.id);
   const upload = multer({ limits: { fileSize: 10485760, files: 1 } });
@@ -536,7 +458,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     res.json({});
   });
   app.use(express.static("client/dist"));
-  app.get(["/mc", "/play", "/tv", "/join"], (r, res) =>
+  app.get(["/mc", "/tv"], (r, res) =>
     res.sendFile(resolve("client/dist/index.html")),
   );
   app.use((err, r, res, next) =>
@@ -548,7 +470,7 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     }),
   );
   const url = loginURL();
-  http.listen(port, "0.0.0.0", () => showLogin(url));
+  http.listen(port, "127.0.0.1", () => showLogin(url));
   return {
     url,
     tick,
@@ -557,6 +479,8 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
       clearInterval(checkpoint);
       pause();
       io.close();
+      // Do not let a reused browser connection reach the old TV session after restart.
+      http.closeAllConnections();
       db.close();
     },
   };
