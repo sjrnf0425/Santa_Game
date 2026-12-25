@@ -526,8 +526,10 @@ try {
       await dad.reload();
       await see(mc, "재개");
       await see(dad, "일시정지");
+      const phoneUrls = [dad.url(), mom.url()];
       app.close();
-      await wait(250);
+      // Close stale reconnect loops before opening the saved room on the same port.
+      await Promise.all([dad, mom, tv, mc].map(page => page.goto("about:blank")));
       app = start(
         49173,
         dir,
@@ -549,8 +551,8 @@ try {
       await tv.waitForFunction(
         () => !location.hash && document.body.innerText.includes("일시정지"),
       );
-      await dad.reload();
-      await mom.reload();
+      await dad.goto(phoneUrls[0]);
+      await mom.goto(phoneUrls[1]);
       await see(dad, "일시정지");
       await see(mom, "일시정지");
       await see(tv, "일시정지");
@@ -608,8 +610,8 @@ try {
         await page.locator(".verdict").getAttribute("alt"),
         misses ? "실패" : "승리",
       );
-      assert.equal(await page.locator(".mind-boxes,.record").count(), 0);
-      await see(page, misses ? "공동 상금 20,000원" : "공동 상금 60,000원");
+      assert.equal(await page.locator(".mind-boxes").count(), 0);
+      await see(page, misses ? "공동 상금 30,000원" : "공동 상금 90,000원");
     }
     await fit(tv);
     await fit(dad);
@@ -630,24 +632,7 @@ try {
     if (i === 4) await verifyResult("mind");
     await next();
   }
-  await host(misses ? "부모님 먼저" : "딸 먼저");
-  for (let i = 0; i < 14; i++) {
-    await host(i === 13 ? "2점" : "1점");
-    await host("확정");
-    if (!i) {
-      for (const page of [mom, dad, tv])
-        assert.equal(
-          await page.getByRole("button", { name: /다음 투구|재투구/ }).count(),
-          0,
-        );
-      await host("재투구");
-      await host("1점");
-      await host("확정");
-    }
-    await host("다음 투구");
-  }
-  await verifyResult("shot");
-  await next();
+  await see(tv, "딸의 선택을 예측하라");
   for (let i = 0; i < 7; i++) {
     if (!i) {
       await tick(30);
@@ -671,7 +656,11 @@ try {
     }
     await next();
   }
-  await see(tv, misses ? "390,000원" : "495,000원");
+  await see(tv, misses ? "410,000원" : "495,000원");
+  await see(
+    mc,
+    misses ? "결승 1승 1패 · 무승부" : "결승 2승 0패 · 부모님 우승",
+  );
   await wait(630);
   await capture(tv, "tv-finale");
   const dancers = tv.locator(".payout-stage img");
@@ -697,7 +686,7 @@ try {
   await mc.reload();
   await see(mc, "게임 준비");
   await see(mc, "지난 지급액");
-  console.log(misses ? "390000 OK" : "495000 OK");
+  console.log(misses ? "410000 OK" : "495000 OK");
 } catch (e) {
   for (let a of [mc, tv, dad, mom])
     if (a)

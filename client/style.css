@@ -237,12 +237,6 @@ i {
   height: 12vh;
   font-size: 1.3em;
 }
-.record b {
-  display: inline-block;
-  background: #e3eee8;
-  margin: 4px;
-  padding: 0.5em;
-}
 .error,
 .alert {
   padding: 10px;
@@ -343,10 +337,6 @@ strong {
 .phone .cards button {
   padding: 0;
 }
-.phone .record b {
-  margin: 2px;
-  padding: 4px;
-}
 .phone section i {
   margin: auto;
 }
@@ -391,9 +381,6 @@ strong {
 }
 .phone .finals {
   font-size: 18px;
-}
-.phone .record {
-  overflow-wrap: anywhere;
 }
 @keyframes reveal {
   from {

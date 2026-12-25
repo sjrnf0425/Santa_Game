@@ -164,6 +164,17 @@ CREATE TABLE IF NOT EXISTS award(room TEXT,stage TEXT,unit INTEGER,owner INTEGER
     if (active() && !s.paused)
       update((d) => play(d, "mc", "pause", null, clock()));
   }
+  // A save from the retired round resumes at prediction, preserving all prior awards.
+  if (s?.stage === "SHOT") {
+    update((d) => {
+      d.stage = "MIND";
+      d.phase = "DONE";
+      d.paused = false;
+      delete d.pending;
+      delete d.throws;
+      play(d, "mc", "next", null, clock());
+    });
+  }
   if (active() && !s.paused) {
     s.deadline =
       s.deadline === null

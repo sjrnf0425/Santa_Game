@@ -2,7 +2,7 @@ import { words } from "./words.ts";
 import { MEMORY_ATTEMPTS } from "./memory.ts";
 import { randomInt, randomUUID } from "node:crypto";
 export const stages =
-  "SETUP PAIR AVATAR PRACTICE BOX QUIZ WORD BREAK MEMORY MIND SHOT PREDICT RESULT CLOSED".split(
+  "SETUP PAIR AVATAR PRACTICE BOX QUIZ WORD BREAK MEMORY MIND PREDICT RESULT CLOSED".split(
     " ",
   );
 export const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -90,7 +90,9 @@ export function play(
   };
   const finish = (win) => {
     s.wins.push(win);
-    award(2, win ? 60000 : 20000);
+    // Preserve the original rates for saved games that already paid a third event.
+    const legacy = s.awards.some((a) => a.stage === "SHOT" && a.owner === 2);
+    award(2, legacy ? (win ? 60000 : 20000) : win ? 90000 : 30000);
     phase("DONE");
   };
   const reopen = () => {
@@ -124,11 +126,6 @@ export function play(
     s.speaker = null;
     s.wordPriority = null;
     s.clueCounts = [0, 0];
-  };
-  const shoot = () => {
-    s.turn = Math.floor(s.n / 2) % 2;
-    s.team = (s.first + s.n) % 2;
-    phase("RECORD");
   };
   if (action === "pause") {
     check(
@@ -323,13 +320,9 @@ export function play(
       enter("AVATAR");
       break;
     case "draw":
-      check((g === "BOX" || g === "SHOT") && p === "WAIT");
-      check(valid(x, 2));
-      s.first = x;
-      if (g === "BOX") {
-        s.turn = s.first;
-        phase("PICK");
-      } else shoot();
+      check(at("BOX", "WAIT") && valid(x, 2));
+      s.turn = x;
+      phase("PICK");
       break;
     case "switch":
       check(at("MIND", "WAIT"));
@@ -384,30 +377,6 @@ export function play(
         s.turn = 1 - t;
         phase("RETRY", 5);
       }
-      break;
-    case "record":
-      check(at("SHOT", "RECORD") && valid(x, 3));
-      s.pending = x;
-      phase("REVIEW");
-      break;
-    case "review":
-      check(
-        g === "SHOT" &&
-          ["REVIEW", "REQUEST"].includes(p) &&
-          valid(s.pending, 3),
-      );
-      check(["yes", "retry"].includes(x));
-      if (x === "retry") {
-        delete s.pending;
-        phase("RECORD");
-        break;
-      }
-      s.throws[s.team].push(s.pending);
-      delete s.pending;
-      s.n++;
-      if (s.n >= 12 && s.n % 2 === 0 && sum(s.throws[0]) !== sum(s.throws[1]))
-        finish(sum(s.throws[0]) > sum(s.throws[1]));
-      else shoot();
       break;
     case "shuffleCards": {
       check(
@@ -516,9 +485,6 @@ export function play(
         s.turn = 0;
         s.hits = 0;
       } else if (at("MIND", "DONE")) {
-        enter("SHOT");
-        s.throws = [[], []];
-      } else if (at("SHOT", "DONE")) {
         enter("PREDICT");
         s.turn = 0;
         s.hits = 0;

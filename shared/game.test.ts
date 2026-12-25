@@ -104,12 +104,7 @@ test.each([false, true])("최저 완주와 마지막 시도 정답 %s", (last) =
     act("two", [0, 1], s.turn);
     act("next");
   }
-  act("draw", 1);
-  for (let i = 0; i < 12; i++) {
-    act("record", s.team);
-    act("review", "yes");
-  }
-  act("next");
+  expect(s.stage).toBe("PREDICT");
   for (let i = 0; i < 7; i++) {
     expire();
     act("predict", "B", s.turn);
@@ -229,23 +224,39 @@ test("MC 힌트는 한 번만, 첫 카드와 차례 유지", () => {
   expect([s.phase, s.n, s.turn, s.open]).toEqual(["FLIP", 3, 1, [2]]);
   expect(() => play(s, "mc", "hint", null, 3002)).toThrow();
 });
-test.each([0, 1])("MC가 선공과 재투구를 결정 %i", (first) => {
-  const s: any = { ...fresh(), stage: "SHOT", throws: [[], []] };
-  const act = (a, x, who = "mc") => play(s, who, a, x);
-  expect(() => act("draw", first, 0)).toThrow();
-  expect(() => act("draw", 2)).toThrow();
-  act("draw", first);
-  expect(() => act("record", 3)).toThrow();
-  act("record", 1);
-  expect(() => act("review", "yes", 0)).toThrow();
-  expect(() => act("review", "retry", 0)).toThrow();
-  act("review", "retry");
-  expect([s.team, s.n, s.throws]).toEqual([first, 0, [[], []]]);
-  act("record", 2);
-  act("review", "yes");
-  expect(s.throws[first]).toEqual([2]);
-  expect(s.team).toBe(1 - first);
-});
+test.each([
+  [true, true, 180000],
+  [true, false, 120000],
+  [false, true, 120000],
+  [false, false, 60000],
+] as const)(
+  "결승 두 종목의 공동 상금과 개인별 정산 %s %s",
+  (mind, predict, shared) => {
+    const s: any = {
+      ...fresh(),
+      stage: "MIND",
+      phase: "PICK",
+      turn: 0,
+      n: 4,
+      hidden: 0,
+      hits: mind ? 2 : 0,
+      answers: Array(7).fill("A"),
+    };
+    play(s, 0, "two", [0, 1]);
+    expect(s.phase).toBe("DONE");
+    play(s, "mc", "next", null);
+    expect(s.stage).toBe("PREDICT");
+    for (let i = 0; i < 7; i++) {
+      play(s, s.turn, "predict", predict ? "A" : "B");
+      play(s, "mc", "next", null);
+    }
+    expect(s.stage).toBe("RESULT");
+    expect(s.wins).toEqual([mind, predict]);
+    expect(s.awards.map((a) => a.stage)).toEqual(["MIND", "PREDICT"]);
+    expect(wallet(s).sharedWon).toBe(shared);
+    expect(wallet(s).payoutBySeat).toEqual([shared / 2, shared / 2]);
+  },
+);
 
 test("MC 카드 섞기: 정답과 첫 선택 고정, 남은 기회와 차례 유지", () => {
   const s: any = {

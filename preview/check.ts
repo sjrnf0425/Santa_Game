@@ -57,7 +57,7 @@ try {
       await wait(130);
       if (
         process.env.SANTA_PREVIEW &&
-        ["엄마 차례", "6칸 공개", "점수 확인"].includes(name)
+        ["엄마 차례", "6칸 공개"].includes(name)
       ) {
         await wait(700);
         await p.screenshot({
@@ -82,7 +82,7 @@ try {
             path: process.env.SANTA_PREVIEW + "/Word-Priority.png",
           });
       }
-      if (["SHOT", "PREDICT"].includes(g) && ["승리", "실패"].includes(name)) {
+      if (["MIND", "PREDICT"].includes(g) && ["승리", "실패"].includes(name)) {
         console.log(g, name, "checking");
         for (const f of frames) {
           await f
@@ -94,7 +94,7 @@ try {
           );
           assert.match(
             await f.locator(".team-result strong").innerText(),
-            name === "승리" ? /60,000/ : /20,000/,
+            name === "승리" ? /90,000/ : /30,000/,
           );
         }
       }

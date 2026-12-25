@@ -107,18 +107,6 @@ export function scenes(dad = 0, mom = 1) {
     mark(win ? "승리" : "실패");
   });
   next();
-  mark("선공");
-  fork((win) => {
-    act("draw", 0);
-    for (let i = 0; i < 12; i++) {
-      if (win && i === 4) mark("투구 중");
-      act("record", s.team === Number(!win) ? 2 : 1);
-      if (win && i === 4) mark("점수 확인");
-      act("review", "yes");
-    }
-    mark(win ? "승리" : "실패");
-  });
-  next();
   mark("상의");
   fork((win) => {
     for (let i = 0; i < 7; i++) {

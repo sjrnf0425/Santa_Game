@@ -259,7 +259,6 @@ chime("pause", [79, 72], 0.14, 0.52);
 chime("resume", [72, 79], 0.14, 0.52);
 chime("hint", [84, 88, 86, 91], 0.135, 0.76);
 chime("match", [79, 83, 86, 91], 0.081, 0.89);
-chime("review", [69, 76], 0.13, 0.31);
 chime("turn", [79], 0.04, 0.43, 0.25);
 chime("win", [72, 76, 79, 84, 79, 84, 88], 0.096, 1.2);
 chime("finish", [84, 79, 76, 72], 0.16, 1.45);
@@ -271,19 +270,6 @@ clip("flip", 0.28, (b) => {
   });
   note(b, 0.075, 83, 0.18, 0.18);
 });
-for (let i = 0; i <= 3; i++)
-  clip("points" + i, 1, (b) => {
-    for (let k = 0; k < 2; k++)
-      mix(
-        b,
-        k * 0.115,
-        0.106,
-        0.15,
-        (t) => 0.43 * exp(-42 * t) * sin(tau * (420 + 130 * k) * t),
-      );
-    for (let k = 0; k < Math.max(1, i); k++)
-      note(b, 0.19 + k * 0.094, i ? [76, 79, 84][k] : 55, 0.32, 0.48);
-  });
 // A crowd of rising voices. Move from rounded "woo" into an open "ah"
 // by sweeping the vocal resonances while each voice glides independently.
 function cheer(b) {

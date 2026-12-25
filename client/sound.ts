@@ -68,13 +68,6 @@ export function cue(a: any, b: any): string | undefined {
       return b.hits > a.hits ? "right" : "wrong";
     if (changed) return "turn";
   }
-  if (b.stage === "SHOT" && changed) {
-    if (p === "RECORD" && a.phase === "REVIEW" && a.n === b.n) return "retry";
-    if (p === "REVIEW") return "review";
-    if (b.n > a.n) return "points" + b.throws[a.team].at(-1);
-    if (a.phase === "WAIT") return "draw";
-    return "turn";
-  }
 }
 export function useSound(mc: boolean, rehearsal = false) {
   const load = (key, def) => {
@@ -220,7 +213,7 @@ export function useSound(mc: boolean, rehearsal = false) {
     if (!pendingFinale) play(sound);
     if (!sound || v.paused) return;
     if (v.phase === "DONE") {
-      const victory = ["MIND", "SHOT", "PREDICT"].includes(v.stage)
+      const victory = ["MIND", "PREDICT"].includes(v.stage)
         ? v.wins.at(-1)
         : v.stage === "MEMORY" && v.found.length === 16;
       delayed = window.setTimeout(() => play(victory ? "win" : "finish"), 680);

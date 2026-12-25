@@ -20,7 +20,7 @@ const names = ["아빠", "엄마"],
   animals = ["곰", "토끼", "고양이", "펭귄"],
   money = (x) => x.toLocaleString("ko") + "원";
 const teamResult = computed(
-  () => ["MIND", "SHOT", "PREDICT"].includes(g.value) && p.value === "DONE",
+  () => ["MIND", "PREDICT"].includes(g.value) && p.value === "DONE",
 );
 const won = computed(() => s.value.wins?.at(-1));
 const resultImage = (slot) =>
@@ -35,6 +35,13 @@ const reward = computed(
   () =>
     s.value.awards.find((a) => a.stage === g.value && a.owner === 2)?.won ?? 0,
 );
+const finalStanding = computed(() => {
+  const wins = s.value.wins.filter(Boolean).length;
+  const losses = s.value.wins.length - wins;
+  const outcome =
+    wins === losses ? "무승부" : wins > losses ? "부모님 우승" : "라코니 우승";
+  return "결승 " + wins + "승 " + losses + "패 · " + outcome;
+});
 const finale = computed(() => ["RESULT", "CLOSED"].includes(g.value));
 const rehearsal = import.meta.env.MODE === "rehearsal";
 const sound = useSound(mc, rehearsal);
@@ -71,7 +78,6 @@ const titles = {
   BREAK: "잠깐 쉬어 가요",
   MEMORY: "산타 기억력 테스트",
   MIND: "딸의 심리를 읽어라",
-  SHOT: "산타의 사격장",
   PREDICT: "딸의 선택을 예측하라",
   RESULT: "금고가 열렸어요!",
   CLOSED: "메리 크리스마스!",
@@ -87,7 +93,6 @@ const rules = {
   BREAK: "5분 동안 식탁을 정리하고 물 한 잔 드세요.",
   MEMORY: `기회는 ${MEMORY_ATTEMPTS}번! 한 쌍을 찾을 때마다 공동 금고에 1만 원!`,
   MIND: "20초 동안 질문하고 두 상자를 고르세요. 5판 중 3번 찾으면 승리!",
-  SHOT: "1.5m에서 양말 공을 던져요. 일반 컵 1점, 별 컵 2점! 팀당 6회, 동점이면 연장!",
   PREDICT: "30초간 상의하세요. 7개 중 4개를 맞히면 승리!",
   RESULT: "공동 금고는 두 분께 절반씩 지급됩니다.",
   CLOSED: "오늘의 상금을 확인하고 가족사진을 남겨요.",
@@ -113,13 +118,10 @@ const label = {
   MISS: "아쉬워요!",
   ASK: "숨기기 완료 · 질문 시간",
   PICK: "선택하세요",
-  REVIEW: "MC 점수 확인",
-  REQUEST: "MC 점수 확인",
   DONE: "종목 종료",
   DISCUSS: "상의 시간",
   OVERTIME: "선택을 기다려요",
   FLIP: "카드를 고르세요",
-  RECORD: "투구 기록",
   WAIT: "준비 중",
 };
 const grid = ref<HTMLElement | null>(null);
@@ -1010,12 +1012,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               >{{ s.n + 1 }} /
               {{ g === "QUIZ" ? 10 : g === "MIND" ? 5 : 7 }}</span
             >
-            <span
-              v-if="
-                g !== 'SHOT' &&
-                s.turn !== null &&
-                !['DONE', 'RESULT'].includes(p)
-              "
+            <span v-if="s.turn !== null && !['DONE', 'RESULT'].includes(p)"
               ><i :class="'a' + s.seats[s.turn]" />{{
                 mine ? "내 차례" : names[s.turn]
               }}</span
@@ -1170,15 +1167,9 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
               ></template
             >
           </template>
-          <div
-            class="first-choice"
-            v-if="mc && ['BOX', 'SHOT'].includes(g) && p === 'WAIT'"
-          >
+          <div class="first-choice" v-if="mc && g === 'BOX' && p === 'WAIT'">
             선공 선택
-            <button
-              v-for="(team, i) in g === 'BOX' ? names : ['부모님', '딸']"
-              @click="cmd('draw', i)"
-            >
+            <button v-for="(team, i) in names" @click="cmd('draw', i)">
               {{ team }} 먼저
             </button>
           </div>
@@ -1230,37 +1221,6 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                 </span>
               </button>
             </div>
-          </template>
-          <template v-if="g === 'SHOT' && !teamResult">
-            <h2 v-if="g === 'SHOT' && p !== 'WAIT' && p !== 'DONE'">
-              {{ s.n >= 12 ? "연장 · " : ""
-              }}{{ s.team ? "딸 라코니" : "부모님 팀 · " + names[s.turn] }} 투구
-            </h2>
-            <div class="record" v-for="(a, i) in s.throws">
-              {{ ["부모님", "딸"][i] }}
-              <b v-for="j in Math.max(6, a.length)">{{ a[j - 1] ?? "–" }}</b>
-              {{ total(a) }}점
-            </div>
-            <p v-if="p === 'WAIT'">
-              일반 컵 4개 · 별 컵 2개 · 선 넘음과 빗나감 0점 · 최고점만
-              기록합니다. 아빠와 엄마는 번갈아 던져요.
-            </p>
-            <template v-if="mc && p === 'RECORD'"
-              ><button
-                v-for="j in 3"
-                :class="{ red: draft === j - 1 }"
-                @click="draft = j - 1"
-              >
-                {{ j - 1 }}점
-              </button></template
-            >
-            <h2 v-if="p === 'REVIEW'">입력 {{ s.pending }}점</h2>
-            <template v-if="mc && ['REVIEW', 'REQUEST'].includes(p)">
-              <button @click="cmd('review', 'yes')">다음 투구</button>
-              <button class="red" @click="cmd('review', 'retry')">
-                재투구
-              </button>
-            </template>
           </template>
           <template v-if="g === 'MEMORY'"
             ><div>
@@ -1388,9 +1348,6 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             <p v-else-if="g === 'PREDICT'">
               7문제 중 {{ s.hits }}개 정답 · {{ s.result }}
             </p>
-            <p v-else>
-              부모님 {{ total(s.throws[0]) }}점 · 딸 {{ total(s.throws[1]) }}점
-            </p>
           </section>
           <p v-if="!teamResult && ['MIND', 'PREDICT'].includes(g)">
             성공 {{ s.hits }}회
@@ -1405,7 +1362,6 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
                   {
                     BOX: 'box',
                     QUIZ: 'judge',
-                    SHOT: 'record',
                     WORD: 'judge',
                     MIND: 'hide',
                     PREDICT: 'predict',
@@ -1461,11 +1417,7 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             </div>
           </div>
           <template v-else-if="['RESULT', 'CLOSED'].includes(g)">
-            <h2>
-              결승 {{ s.wins.filter(Boolean).length }}승 ·
-              {{ s.wins.filter(Boolean).length >= 2 ? "부모님" : "라코니" }}
-              우승
-            </h2>
+            <h2>{{ finalStanding }}</h2>
             <div class="row">
               <section class="winner" v-for="i in phone ? [me] : [0, 1]">
                 <i :class="'a' + s.seats[i]" />
@@ -1477,11 +1429,9 @@ const total = (a) => a.reduce((x, y) => x + y, 0);
             <div class="finals">
               <span v-for="(won, i) in s.wins"
                 >{{
-                  [
-                    "심리",
-                    s.throws && !s.shots ? "사격장" : "결승 2차전",
-                    "예측",
-                  ][i]
+                  (s.wins.length === 3
+                    ? ["심리", "이전 결승 2차전", "예측"]
+                    : ["심리", "예측"])[i]
                 }}
                 · {{ won ? "승" : "패" }}
               </span>

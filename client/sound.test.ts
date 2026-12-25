@@ -29,7 +29,7 @@ test("금액 공개 시에만 선물 효과음", () => {
     expect(cue(base, { ...after, n: 1, lastBox: 0, boxes: [won] })).toBe(key);
   }
 });
-test("투구 점수와 결승 판정별 종소리", () => {
+test("결승 판정별 종소리", () => {
   for (const stage of ["MIND", "PREDICT"]) {
     for (const hits of [1, 2])
       expect(
@@ -39,10 +39,4 @@ test("투구 점수와 결승 판정별 종소리", () => {
         ),
       ).toBe(hits === 2 ? "right" : "wrong");
   }
-  expect(
-    cue(
-      { ...base, stage: "SHOT", phase: "REVIEW", team: 1 },
-      { ...after, stage: "SHOT", phase: "RECORD", throws: [[], [2]], n: 1 },
-    ),
-  ).toBe("points2");
 });
